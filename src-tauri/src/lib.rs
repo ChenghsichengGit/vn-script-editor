@@ -189,8 +189,15 @@ fn percent_decode(s: &str) -> Option<String> {
 }
 
 fn serve_image(app: &AppHandle, uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+    // Access-Control-Allow-Origin：輸出成 HTML 時頁面要用 fetch 讀圖片內容（圖片網址和頁面不同源）
     let respond = |status: u16, mime: &str, body: Vec<u8>| {
-        tauri::http::Response::builder().status(status).header("Content-Type", mime).header("Cache-Control", "no-cache").body(body).unwrap()
+        tauri::http::Response::builder()
+            .status(status)
+            .header("Content-Type", mime)
+            .header("Cache-Control", "no-cache")
+            .header("Access-Control-Allow-Origin", "*")
+            .body(body)
+            .unwrap()
     };
     let Some(path) = percent_decode(uri_path.trim_start_matches('/')) else {
         return respond(400, "text/plain", Vec::new());
@@ -391,9 +398,14 @@ async fn project_pick_folder(app: AppHandle, state: State<'_, AppState>) -> Resu
 
 #[tauri::command]
 async fn export_save_text(app: AppHandle, default_name: String, text: String) -> Result<bool, String> {
-    let Some(picked) =
-        app.dialog().file().set_file_name(&default_name).add_filter("Markdown", &["md"]).add_filter("文字檔", &["txt"]).blocking_save_file()
-    else {
+    // 預設檔名是 .html（卡片輸出成 HTML）就只給 HTML；其他是匯出專案的 Markdown
+    let dialog = app.dialog().file().set_file_name(&default_name);
+    let dialog = if default_name.to_lowercase().ends_with(".html") {
+        dialog.add_filter("HTML 網頁", &["html"])
+    } else {
+        dialog.add_filter("Markdown", &["md"]).add_filter("文字檔", &["txt"])
+    };
+    let Some(picked) = dialog.blocking_save_file() else {
         return Ok(false);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;

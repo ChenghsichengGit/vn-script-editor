@@ -5,7 +5,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FileOps, FolderOps } from '../App';
 import { Card, CardOps, CardSectionId, ItemOrder, Schemas, SectionId, folderOrderKey, orderEntries, parseCardTab } from '../model';
-import { COMMANDS_ID, sectionMeta } from '../sections';
+import { COMMANDS_ID, sectionDef, sectionMeta } from '../sections';
+import { cardsToHtml, htmlFileName } from '../exportHtml';
+import { errorText } from '../hooks';
+import { useSettings } from '../settings';
 import type { SceneInfo } from '../scene';
 import type { AssetTree } from '../assets';
 import { targetIcon } from '../memories';
@@ -140,6 +143,7 @@ type Row =
 
 export default function SectionPanel(props: Props) {
   useChangeMarks(); // 「外部修改」的黃點一變就重畫
+  const settings = useSettings();
   const { id, collapsed, setCollapsed } = props;
   const meta = sectionMeta(id);
   const isFiles = id === 'files';
@@ -521,6 +525,35 @@ export default function SectionPanel(props: Props) {
   ];
   const createMenu = (folder: string, card?: Card): ContextMenuItem => ({ label: '建立', children: createItems(folder, card) });
   const copyName = (name: string): ContextMenuItem => ({ label: '複製名稱', onClick: () => void navigator.clipboard.writeText(name) });
+  // ───── 輸出成 HTML（設定卡）：照樹上的順序（不管有沒有收起來），子卡片接在母卡片後面 ─────
+  const cardsInTree = (folder: string): Card[] => {
+    const out: Card[] = [];
+    const walk = (f: string) => {
+      for (const e of entriesIn(f)) {
+        if (e.kind === 'folder') walk(e.folder);
+        else if (!Array.isArray(e.item)) {
+          out.push(e.item);
+          walk(kidsFolderOf(e.item));
+        }
+      }
+    };
+    walk(folder);
+    return out;
+  };
+  const exportHtml = async (list: Card[], title: string) => {
+    if (!list.length) return window.alert('沒有可以輸出的卡片。');
+    try {
+      const def = sectionDef(id);
+      if (!def) return;
+      const html = await cardsToHtml({ title, section: def, schema: props.schemas[cardSection].fields, cards: list, font: settings.scriptFontFamily });
+      await window.api.exportSaveText(htmlFileName(title), html);
+    } catch (e) {
+      window.alert(`輸出成 HTML 失敗：${errorText(e)}`);
+    }
+  };
+  // 「輸出 ▸」子選單：之後其他格式也加在這裡
+  const exportItem = (label: string, list: () => Card[], title: string): ContextMenuItem[] =>
+    isFiles ? [] : [{ label: '輸出', children: [{ label, onClick: () => void exportHtml(list(), title) }] }];
   const revealItem = (row: Row): ContextMenuItem[] =>
     searching
       ? [
@@ -542,6 +575,8 @@ export default function SectionPanel(props: Props) {
         createMenu(''),
         SEP,
         ...(isFiles ? [] : [{ label: bulk ? '全部收起欄位' : '全部展開欄位', onClick: toggleBulk }, { label: '欄位設定…', onClick: () => props.onEditSchema(cardSection) }]),
+        SEP,
+        ...exportItem(`輸出成 HTML…（全部${meta.title}）`, () => cardsInTree(''), meta.title),
         SEP,
         sortItem(''),
       ];
@@ -572,6 +607,7 @@ export default function SectionPanel(props: Props) {
         copyName(card?.name ?? ''),
         ...(card ? pinItem(props.scene, t.section, card.name) : []),
         ...flat,
+        ...(card ? exportItem('輸出成 HTML…', () => [card], card.name || '（未命名）') : []),
         SEP,
         { label: '重新命名', onClick: () => setEditing({ mode: 'rename', kind: 'card', section: t.section, id: t.id }) },
         sortItem(card?.folder ?? ''),
@@ -583,6 +619,8 @@ export default function SectionPanel(props: Props) {
       SEP,
       { label: '全部展開（底下所有層）', onClick: () => setOpenDeep(t.folder, true) },
       { label: '全部收起（底下所有層）', onClick: () => setOpenDeep(t.folder, false) },
+      SEP,
+      ...exportItem('輸出成 HTML…（這個資料夾）', () => cardsInTree(t.folder), folderBase(t.folder)),
       SEP,
       { label: '重新命名', onClick: () => setEditing({ mode: 'rename', kind: 'folder', section: t.section, folder: t.folder }) },
       sortItem(t.folder),
@@ -602,7 +640,22 @@ export default function SectionPanel(props: Props) {
     const items = topItems(ids);
     if (items.length > 1) {
       const names = rows.filter((r) => ids.has(r.id)).map(nameOfRow);
-      return openMenu(e, [{ label: `刪除這 ${items.length} 個項目`, onClick: () => void removeItems(items) }, copyName(names.join('\n'))]);
+      // 選到的卡片和資料夾：資料夾 = 裡面所有的卡
+      const picked = () => {
+        const out: Card[] = [];
+        for (const it of items) {
+          const more = it.kind === 'folder' ? cardsInTree(it.folder) : it.kind === 'card' ? cards.filter((c) => c.id === it.id) : [];
+          for (const c of more) if (!out.includes(c)) out.push(c);
+        }
+        return out;
+      };
+      return openMenu(e, [
+        ...exportItem(`輸出成 HTML…（選到的 ${items.length} 個）`, picked, `${meta.title}（${items.length} 個）`),
+        SEP,
+        copyName(names.join('\n')),
+        SEP,
+        { label: `刪除這 ${items.length} 個項目`, onClick: () => void removeItems(items) },
+      ]);
     }
     openMenu(e, menuItems(targetOf(row), row));
   };
