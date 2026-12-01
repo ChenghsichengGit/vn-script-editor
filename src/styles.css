@@ -479,6 +479,7 @@ body.dragging, body.dragging * { user-select: none; }
 .field-list-text { min-width: 0; white-space: pre-wrap; word-break: break-word; }
 .card-editor .card-editor-name { font-size: 1.7em; font-weight: 600; background: none; padding-left: 0; }
 .card-editor-fields { display: flex; flex-direction: column; gap: 6px; }
+.card-editor-fields > .card-editor-add { margin-top: 12px; }
 .card-editor-row { display: grid; grid-template-columns: 14px 140px 1fr auto 24px; gap: 8px; align-items: start; }
 .field-grip { display: flex; align-items: center; justify-content: center; height: 30px; margin-right: -4px; color: var(--text-dim); cursor: grab; opacity: 0; }
 .card-editor-row:hover .field-grip, .card-editor-row.dragging .field-grip { opacity: 1; }

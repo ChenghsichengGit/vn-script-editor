@@ -101,6 +101,8 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
   const [order, setOrder] = useState<Field[] | null>(null);
   const [dragged, setDragged] = useState<Field | null>(null);
   const fields = order ?? card.fields;
+  // 卡片自己新增的欄位（不在範本裡）：排在固定欄位底下
+  const isOwn = (f: Field) => !schemaFields.some((s) => s.key === f.key);
   const startDrag = (f: Field, e: React.MouseEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -110,7 +112,9 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
     setOrder(base);
     dragWith(
       (ev) => {
-        const next = reorderAt(list, f, ev.clientY, (t) => rowEls.current[list.indexOf(t)]?.getBoundingClientRect());
+        // 只在同一段裡換位置（固定欄位 / 自己新增的欄位）
+        const rect = (t: Field) => (isOwn(t) === isOwn(f) ? rowEls.current[list.indexOf(t)]?.getBoundingClientRect() : undefined);
+        const next = reorderAt(list, f, ev.clientY, rect);
         if (next !== list) setOrder((list = next));
       },
       () => {
@@ -324,7 +328,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
           )}
           <div className="card-editor-fields">
             {fields.map((f, i) => {
-              if (groupOf(schemaFields, f.key)) return null; // 有分類的放到下面的分頁裡
+              if (isOwn(f) || groupOf(schemaFields, f.key)) return null; // 有分類的放到下面的分頁裡
               return fieldRow(f, i);
             })}
             <FieldGroupTabs
@@ -338,7 +342,8 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
               const g = groupOf(schemaFields, f.key);
               return g && g === group ? fieldRow(f, i) : null;
             })}
-            <button className="text-btn" onClick={openAddMenu}>＋ 新增欄位</button>
+            {fields.map((f, i) => (isOwn(f) ? fieldRow(f, i) : null))}
+            <button className="text-btn card-editor-add" onClick={openAddMenu}>＋ 新增欄位</button>
           </div>
           {memory ? (
             <div className="card-editor-label card-pane-tabs">
