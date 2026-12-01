@@ -1,5 +1,5 @@
 import { useLatest } from '../hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BubbleMenu, Editor, EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TextSelection } from '@tiptap/pm/state';
@@ -145,17 +145,49 @@ const toggleList = (editor: Editor, kind: 'bulletList' | 'orderedList') => {
   (kind === 'bulletList' ? chain.toggleBulletList() : chain.toggleOrderedList()).run();
 };
 
+// 貼上的純文字看起來有寫法標記（標題、清單、表格、標音、螢光、粗體、卡片連結、連結）：當 Markdown 解讀
+const MARKDOWN_HINT = [
+  /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|\|)/m,
+  /\{[^{}|\n]+\|[^{}\n]+\}/,
+  /==[^=\n]+==/,
+  /\*\*[^*\n]+\*\*/,
+  /\[\[[^\]\n]+\]\]/,
+  /\[[^\]\n]+\]\([^)\s]+\)/,
+];
+export const looksLikeMarkdown = (text: string) => MARKDOWN_HINT.some((re) => re.test(text));
+// 一般段落一行就是一段（Markdown 本來要空一行才分段）；清單、表格、引用這些連續的行不拆
+const BLOCK_LINE = /^\s{0,3}([-*+]\s|\d+[.)]\s|>|\|)/;
+export function pastedMarkdown(text: string) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    const prev = lines[i - 1];
+    if (i > 0 && line.trim() && prev.trim() && !(BLOCK_LINE.test(line) && BLOCK_LINE.test(prev))) out.push('');
+    out.push(line);
+  });
+  return out.join('\n');
+}
+// 把文字當 Markdown 貼進去（取代選取的部分）
+export const pasteMarkdown = (editor: Editor, text: string) => editor.chain().focus().insertContent(pastedMarkdown(text)).run();
+
 export function useRichEditor(markdown: string, onChange: (markdown: string) => void, onBlocks?: (blocks: number[]) => void) {
   const onBlocksRef = useLatest(onBlocks);
-  return useEditor({
+  const editorRef = useRef<Editor | null>(null);
+  const editor = useEditor({
     extensions: [...extensions, ChangeHighlight.configure({ onChange: (blocks) => onBlocksRef.current?.(blocks) })],
     content: markdown,
     onUpdate: ({ editor }) => onChange(toMarkdown(editor)),
     editorProps: {
       handlePaste: (view, event) => {
         const files = imageFiles(event.clipboardData?.files);
-        if (files.length === 0) return false;
-        void insertImageFiles(view, files);
+        if (files.length) {
+          void insertImageFiles(view, files);
+          return true;
+        }
+        // 純文字有寫法標記：不用網頁格式那份，改用純文字當 Markdown 解讀（## 標題、{本文|讀音}…）
+        const text = event.clipboardData?.getData('text/plain') ?? '';
+        if (!text || !editorRef.current || !looksLikeMarkdown(text)) return false;
+        pasteMarkdown(editorRef.current, text);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
@@ -168,6 +200,8 @@ export function useRichEditor(markdown: string, onChange: (markdown: string) => 
       },
     },
   });
+  editorRef.current = editor;
+  return editor;
 }
 
 export default function RichTextEditor({ editor }: { editor: Editor | null }) {
@@ -204,7 +238,7 @@ export default function RichTextEditor({ editor }: { editor: Editor | null }) {
       label: '貼上',
       onClick: () => {
         editor.commands.focus();
-        navigator.clipboard.readText().then((text) => text && editor.view.pasteText(text), () => undefined);
+        navigator.clipboard.readText().then((text) => text && (looksLikeMarkdown(text) ? pasteMarkdown(editor, text) : editor.view.pasteText(text)), () => undefined);
       },
     },
     { label: '全選', onClick: () => editor.chain().focus().selectAll().run() },

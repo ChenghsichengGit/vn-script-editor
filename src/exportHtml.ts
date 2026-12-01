@@ -184,7 +184,8 @@ ${fontLink}
   .intro { padding: 36px 36px 28px; display: flex; flex-direction: column; gap: 14px; }
   .no-image .intro { padding-bottom: 24px; }
   h1 { margin: 0; font-size: 40px; line-height: 1.3; letter-spacing: .04em; }
-  h1 rt { font-size: 15px; letter-spacing: .1em; color: var(--dim); font-weight: 400; }
+  h1 rt { font-size: 17px; letter-spacing: .1em; color: var(--accent); font-weight: 600; }
+  rt { font-size: .7em; font-weight: 600; }
   .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 0; }
   .facts div { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
   .facts dt { font-size: 12px; color: var(--dim); }
