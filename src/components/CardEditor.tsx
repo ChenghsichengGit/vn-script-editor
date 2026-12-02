@@ -7,7 +7,7 @@ import { changeKey, changedBlocks, externalReplaceMeta, setChangedBlocksMeta } f
 import { blockMarks, clearFieldMark, fieldMarks, setBlockMarks, useChangeMarks } from '../changeMarks';
 import Outline, { Heading } from './Outline';
 import ContextMenu, { ContextMenuItem } from './ContextMenu';
-import SuggestInput from './SuggestInput';
+import ParamLineInput, { focusParamLine } from './ParamLineInput';
 import Icon from './Icon';
 import FieldValueInput from './FieldValueInput';
 import ImageFieldInput from './ImageFieldInput';
@@ -154,7 +154,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
   const focusUsage = useRef<number | null>(null);
   useEffect(() => {
     if (focusUsage.current === null) return;
-    usageRefs.current?.querySelectorAll('input')[focusUsage.current]?.focus();
+    focusParamLine(usageRefs.current?.querySelectorAll('.chip-line')[focusUsage.current]);
     focusUsage.current = null;
   });
   const usageEditor = (i: number, value: string) => {
@@ -164,7 +164,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
       <div className="usage-list" ref={usageRefs}>
         {lines.map((line, j) => (
           <div className="usage-row" key={j}>
-            <SuggestInput
+            <ParamLineInput
               className="cmd-format usage-input"
               value={line}
               placeholder="#指令 參數：說明"
@@ -305,7 +305,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
         <ChangeBar markKey={markKey} />
         <div className="card-editor-inner">
           {isCommand ? (
-            <SuggestInput
+            <ParamLineInput
               className={`card-editor-name cmd-format cmd-name${changedFields.includes('__name') ? ' ext-changed' : ''}`}
               value={card.name}
               placeholder="#指令 [參數]"

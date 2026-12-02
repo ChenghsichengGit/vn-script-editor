@@ -1,15 +1,26 @@
 // 卡片連結：詳細內容裡寫 [[卡片名稱]]，顯示成帶區塊圖示的小標籤；找不到這張卡時畫成紅色虛線
-// 寫資源的名稱（[[桃花_常服_一般]]）會顯示成帶縮圖的備註名稱，點了開啟資源的編輯分頁
+// 寫資源的名稱（[[立繪_桃花_常服_一般]]）會顯示成帶縮圖的備註名稱，點了開啟資源的編輯分頁
 // 閱讀（側邊欄、放大檢視）點一下打開那張卡的放大檢視；編輯頁要 Ctrl＋點，雙擊可以改連到哪張卡
 import { InputRule, Node, type Editor } from '@tiptap/core';
 import { NodeSelection, Plugin } from '@tiptap/pm/state';
 import type MarkdownIt from 'markdown-it';
 import { onLinkCardsChange, openLinkedCard, resolveCardLink } from '../cardLinks';
 import { openRubyPrompt } from './RubyPrompt';
-import { assetNamed, assetTitle, onAssetsChange, openAsset } from '../assets';
+import { assetNamed, assetTitle, assetsByNote, onAssetsChange, openAsset } from '../assets';
 import { imageSrc } from '../images';
 
 const LINK_TEXT = /\[\[([^[\]\n]+)\]\]/;
+
+// [[名稱]] 連到的資源：不是卡片的話，先找寫入的名稱，再找顯示名稱（只有一個叫這個名稱的才算）
+function linkedAsset(name: string) {
+  if (resolveCardLink(name)) return undefined;
+  const a = assetNamed(name);
+  if (a) return a;
+  const hits = assetsByNote(name);
+  return hits.length === 1 ? hits[0] : undefined;
+}
+// 寫進檔案的名稱：寫的是資源的顯示名稱就換成寫入的名稱
+const storedName = (name: string) => linkedAsset(name)?.name ?? name;
 
 // Markdown → 文件：[[名稱]] 先變成 <span data-card-link="名稱">名稱</span>，再由 parseHTML 讀成連結
 function cardLinkPlugin(md: MarkdownIt) {
@@ -53,7 +64,7 @@ export const CardLinkNode = Node.create({
       thumb.onerror = () => (thumb.style.display = 'none');
       const paint = () => {
         const hit = resolveCardLink(name);
-        const asset = hit ? undefined : assetNamed(name); // 不是卡片的話看看是不是資源
+        const asset = linkedAsset(name); // 不是卡片的話看看是不是資源
         thumb.remove();
         if (asset) {
           dom.className = 'card-link asset-link';
@@ -93,7 +104,7 @@ export const CardLinkNode = Node.create({
   },
   addStorage: () => ({
     markdown: {
-      serialize: (state: { write: (s: string) => void }, node: { attrs: { name: string } }) => state.write(`[[${node.attrs.name}]]`),
+      serialize: (state: { write: (s: string) => void }, node: { attrs: { name: string } }) => state.write(`[[${storedName(node.attrs.name)}]]`),
       parse: { setup: (markdownit: MarkdownIt) => markdownit.use(cardLinkPlugin) },
     },
   }),
@@ -104,7 +115,7 @@ export const CardLinkNode = Node.create({
         find: new RegExp(LINK_TEXT.source + '$'),
         handler: ({ state, range, match }) => {
           if (!match[1].trim() || !state.doc.resolve(range.from).parent.type.contentMatch.matchType(type)) return null;
-          state.tr.replaceWith(range.from, range.to, type.create({ name: match[1].trim() }));
+          state.tr.replaceWith(range.from, range.to, type.create({ name: storedName(match[1].trim()) }));
         },
       }),
     ];
@@ -121,7 +132,7 @@ export const CardLinkNode = Node.create({
               if (view.editable && !(event.ctrlKey || event.metaKey)) return false; // 編輯中一般點擊 = 選取
               event.preventDefault();
               const name = el.getAttribute('data-card-link') ?? '';
-              const asset = resolveCardLink(name) ? undefined : assetNamed(name);
+              const asset = linkedAsset(name);
               if (asset) openAsset(asset.path);
               else openLinkedCard(name);
               return true;
@@ -155,7 +166,7 @@ function promptCardLink(editor: Editor, pos: number) {
       const { state } = editor;
       const range = { from: pos, to: pos + node.nodeSize };
       const tr = value
-        ? state.tr.replaceWith(range.from, range.to, node.type.create({ name: value }))
+        ? state.tr.replaceWith(range.from, range.to, node.type.create({ name: storedName(value) }))
         : state.tr.replaceWith(range.from, range.to, state.schema.text(node.attrs.name));
       editor.view.dispatch(tr);
     },

@@ -5,6 +5,7 @@ import { Editor } from '@tiptap/core';
 import type { Card, SchemaField } from './model';
 import type { SectionDef } from './sections';
 import { imageSrc } from './images';
+import { fieldImagePath } from './assets';
 import { findFont } from './fonts';
 import { richExtensions } from './components/RichTextEditor';
 
@@ -90,7 +91,7 @@ async function cardHtml({ card, anchor }: CardParts, section: SectionDef, schema
   const filled = card.fields.filter((f) => f.value.trim());
   const imageFields = filled.filter((f) => isImage(f.key, f.type));
   const textFields = filled.filter((f) => !isImage(f.key, f.type));
-  const images = (await Promise.all(imageFields.map(async (f) => ({ key: f.key, data: await imageData(f.value.trim()) })))).filter((i) => i.data);
+  const images = (await Promise.all(imageFields.map(async (f) => ({ key: f.key, data: await imageData(fieldImagePath(f.value)) })))).filter((i) => i.data);
   const [portrait, ...moreImages] = images;
 
   // 名稱：有欄位寫成 {名稱|讀音} 就拿來當名稱的標音，那個欄位不再另外列

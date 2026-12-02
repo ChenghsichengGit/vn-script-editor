@@ -9,22 +9,28 @@ import NameInput from './NameInput';
 import Icon from './Icon';
 import FieldText from './FieldText';
 import { imageSrc } from '../images';
+import { fieldImagePath, linkProblem, linkedAssetName, useAssets } from '../assets';
 import { openImageViewer } from './ImageViewer';
 import { fieldMarks, hasMarks, useChangeMarks } from '../changeMarks';
 import FieldGroupTabs, { groupKey, groupOf, groupsIn, useFieldGroup } from './FieldGroupTabs';
 import { TreeArrow } from './TreeKit';
 
-export function CardImage({ path, className }: { path: string; className?: string }) {
+// value = 圖片欄位的值：檔案路徑，或 [[資源名稱]]（連到資源）
+export function CardImage({ path: value, className }: { path: string; className?: string }) {
+  useAssets(); // 資源有變（換檔、搬家）就重新找
+  const link = linkedAssetName(value);
+  const path = fieldImagePath(value);
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [path]);
   const cls = className ? ` ${className}` : '';
+  if (link !== null && !path) return <span className={`card-image-missing${cls}`} title={value}>{linkProblem(link)}</span>;
   if (broken) return <span className={`card-image-missing${cls}`} title={path}>找不到圖片</span>;
   return (
     <img
       className={`card-image${cls}`}
       src={imageSrc(path)}
-      alt={path}
-      title={`${path}（點一下放大）`}
+      alt={link ?? path}
+      title={`${link !== null ? `資源 ${link}\n` : ''}${path}（點一下放大）`}
       draggable={false}
       onError={() => setBroken(true)}
       onClick={(e) => {

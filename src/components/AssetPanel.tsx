@@ -6,7 +6,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { SectionId } from '../model';
 import { sectionMeta } from '../sections';
 import {
-  ASSET_DIR, Asset, AssetPlace, addAssetFiles, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
+  ASSET_DIR, ASSET_DRAG_TYPE, Asset, AssetPlace, confirmDetach, detachAssetFile, folderNote, placeTitles, setFolderNote, addAssetFiles, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
   openAsset, placeRel, removeAsset, renameAsset, requestAssetNameFocus, splitExt, useOpenAsset,
 } from '../assets';
 import { imageSrc } from '../images';
@@ -33,7 +33,7 @@ interface Props extends TreeProps {
 const INDENT = 14;
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const DRAG_TYPE = 'application/x-vn-asset'; // 樹裡拖曳：內容是 JSON 陣列（相對專案的路徑）
+const DRAG_TYPE = ASSET_DRAG_TYPE;
 
 // 依類型篩選
 type Fav = 'image' | 'other' | 'missing' | 'duplicate';
@@ -51,7 +51,10 @@ type Row =
   | (Nav & { kind: 'asset'; asset: Asset; flat?: boolean })
   | (Nav & { kind: 'create'; place: AssetPlace | null; what: 'folder' | 'asset' });
 
-type Editing = { mode: 'create'; place: AssetPlace | null; kind: 'folder' | 'asset' } | { mode: 'rename'; rel: string; isFile: boolean };
+type Editing =
+  | { mode: 'create'; place: AssetPlace | null; kind: 'folder' | 'asset' }
+  | { mode: 'rename'; rel: string; isFile: boolean }
+  | { mode: 'note'; rel: string }; // 資料夾的顯示名稱
 
 const placeId = (rel: string) => `p:${rel}`;
 const assetRowId = (path: string) => `a:${path}`;
@@ -273,6 +276,11 @@ export default function AssetPanel(props: Props) {
     }
     return rels.filter((r) => !rels.some((o) => o !== r && r.startsWith(`${o}/`)));
   };
+  const detach = async (a: Asset) => {
+    if (!window.confirm(confirmDetach(baseOf(a.path)))) return;
+    const problem = await detachAssetFile(a.path);
+    if (problem) window.alert(`無法拿掉檔案：${problem}`);
+  };
   const removeRels = async (rels: string[]) => {
     if (!rels.length) return;
     const label =
@@ -445,6 +453,7 @@ export default function AssetPanel(props: Props) {
         ...(row.flat ? [{ label: '在樹裡顯示', onClick: () => (setQuery(''), setTypes(new Set()), revealInTree(a), selectOnly(row.id)) }] : []),
         ...(a.missing ? [] : [{ label: '在檔案總管中顯示', onClick: () => reveal(a.path) }]),
         SEP,
+        ...(a.missing ? [] : [{ label: '拿掉檔案（資源留著）', onClick: () => void detach(a) }]),
         { label: '重新命名', onClick: () => startRename(row) },
         { label: '刪除', onClick: () => void removeRels([a.path]) },
       ]);
@@ -456,6 +465,7 @@ export default function AssetPanel(props: Props) {
         ...(row.isCat ? [{ label: '複製參數寫法', onClick: () => void navigator.clipboard.writeText(`[${row.place.category}]`) }] : []),
         { label: '在檔案總管中顯示', onClick: () => reveal(row.rel) },
         SEP,
+        { label: '設定顯示名稱…', onClick: () => setEditing({ mode: 'note', rel: row.rel }) },
         { label: '重新命名', onClick: () => startRename(row) },
         { label: '刪除', onClick: () => void removeRels([row.rel]) },
       ]);
@@ -555,7 +565,20 @@ export default function AssetPanel(props: Props) {
         >
           {chevron(row)}
           <Icon icon={open && row.hasKids ? 'folder-opened' : 'folder'} className={`tree-icon${row.isCat ? ' ap-cat-icon' : ''}`} />
-          {renamingRel === row.rel ? renameInput(row.rel, false) : <span className="tree-label">{baseOf(row.rel)}</span>}
+          {renamingRel === row.rel ? (
+            renameInput(row.rel, false)
+          ) : editing?.mode === 'note' && editing.rel === row.rel ? (
+            <NameInput
+              initial={folderNote(row.rel)}
+              onSubmit={(note) => (setFolderNote(row.rel, note), null)}
+              onClose={() => (setEditing(null), nav.focus())}
+            />
+          ) : (
+            <span className="tree-label">
+              {folderNote(row.rel) || baseOf(row.rel)}
+              {folderNote(row.rel) && <span className="asset-note">{baseOf(row.rel)}</span>}
+            </span>
+          )}
           {row.isCat && <span className="asset-count">{row.count}</span>}
         </div>
       );
@@ -565,7 +588,7 @@ export default function AssetPanel(props: Props) {
       <div
         key={row.id}
         className={`${cls} asset-row${a.duplicate ? ' duplicate' : ''}${a.missing ? ' missing' : ''}`}
-        title={`${a.note ? `${a.note}\n` : ''}${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}`}
+        title={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}`}
         {...common}
         {...dragSource(row)}
         {...dropTarget({ category: a.category, folder: a.folder }, row.id)}
@@ -576,9 +599,9 @@ export default function AssetPanel(props: Props) {
           renameInput(a.path, true)
         ) : (
           <span className="tree-label">
-            {a.label}
-            {a.note && <span className="asset-note">{a.note}</span>}
-            {row.flat && <span className="ap-where">{[a.category, ...a.folder.split('/').filter(Boolean)].join(' › ')}</span>}
+            {a.note || a.label}
+            {a.note && <span className="asset-note">{a.label}</span>}
+            {row.flat && <span className="ap-where">{placeTitles(a).join(' › ')}</span>}
           </span>
         )}
         {a.duplicate && <Icon icon="warning" className="asset-warn" />}
@@ -622,7 +645,7 @@ export default function AssetPanel(props: Props) {
           <div className="scene-note">
             在專案資料夾建立「{ASSET_DIR}」資料夾，第一層放類別（例如 立繪、道具、序列圖），類別裡用資料夾分層放檔案。
             <br />
-            例如 {ASSET_DIR}/立繪/桃花/常服/一般.png 的名稱是「桃花_常服_一般」，指令用法寫 [立繪] 就能選它。
+            例如 {ASSET_DIR}/立繪/桃花/常服/一般.png 的名稱是「立繪_桃花_常服_一般」，指令用法寫 [立繪] 就能選它。
             <div>
               <button type="button" className="link" onClick={() => void createDir()}>建立「{ASSET_DIR}」資料夾</button>
             </div>
@@ -635,7 +658,7 @@ export default function AssetPanel(props: Props) {
             onPlus={(x, y) => openMenuAt(x, y, plusItems())}
             query={query}
             setQuery={setQuery}
-            placeholder="搜尋名稱或備註"
+            placeholder="搜尋顯示名稱或檔名"
             onSearchDown={() => (nav.focus(), rows[0] && selectOnly(rows[0].id))}
           >
             <button

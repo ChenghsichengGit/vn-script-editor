@@ -90,7 +90,7 @@ export function buildAiGuide(projectName: string, cards: Record<CardSectionId, C
   line();
   line('每張卡都一定要有這些欄位（新卡片照這個順序，之後每張卡可以自己排）。標「指令參數」的，內容（或卡片名稱）可以填進指令的 `[參數]`。');
   line('標「分類」的欄位在編輯器裡分頁顯示，只是看的方式，卡片檔案裡照樣寫在 `fields` 清單裡，不用另外標分類。');
-  line('標「圖片」或有 `type: image` 的欄位，`value` 是圖檔相對於專案資料夾的路徑（例如 `圖片/立繪.png`），沒有圖就留空；詳細內容裡的圖片寫成 `![](圖片/x.png)`，調過寬度的寫成 `<img src="圖片/x.png" width="400">`。');
+  line('標「圖片」或有 `type: image` 的欄位，`value` 是圖檔相對於專案資料夾的路徑（例如 `圖片/立繪.png`），或寫成 `[[資源名稱]]` 連到「資源/」裡的圖（例如 `[[立繪_saki_normal]]`，名稱 = 資源/ 底下的路徑用 _ 接起來、去掉副檔名），沒有圖就留空；詳細內容裡的圖片寫成 `![](圖片/x.png)`，調過寬度的寫成 `<img src="圖片/x.png" width="400">`。');
   line();
   for (const s of getCardSections().map((d) => d.id)) {
     const schema = schemas[s] ?? { fields: [] };
@@ -113,7 +113,7 @@ export function buildAiGuide(projectName: string, cards: Record<CardSectionId, C
   line('  #fade default [color] [time:int=0] ：淡到指定顏色');
   line('  ```');
   line('- 說明的寫法：字後面緊接冒號（`in：淡入`）是那個字的說明；`[ ]` 裡冒號後面（`[time:int?：漸變時間]`）是參數說明；冒號前面有空格（` ：淡到指定顏色`）是整行用法的說明。補齊清單和行尾提示會顯示這些說明。');
-  line('- 參數寫法：`[名字]` 從清單選；`[time:int]` 整數、`[x:float]` 小數、`[t:text]` 文字；`[time:int=0]`、`[note?]` 可以不填；`in/out` 或 `in|out` 只能選其中一個；其他字照抄。');
+  line('- 參數寫法：`[名字]` 從清單選；`[time:int]` 整數、`[x:float]` 小數、`[t:text]`（或 `[t:string]`）文字、`[b:bool]` 只能填 true 或 false；`[time:int=0]`、`[note?]` 可以不填；`in/out` 或 `in|out` 只能選其中一個；其他字照抄。');
   line('- `[參數]` 可以選的值：指令卡上同名的欄位（一行一個選項，`in：淡入` 冒號後面是說明），沒有的話用上面「固定欄位」裡設成那個指令參數的內容。');  line();
   line('## 目前的指令');
   line();

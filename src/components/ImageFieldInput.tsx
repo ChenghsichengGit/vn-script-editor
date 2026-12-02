@@ -1,21 +1,40 @@
 import { useEffect, useState } from 'react';
 import { imageError, imageFiles, imageSrc, pickImage, saveImageFile } from '../images';
+import { ASSET_DRAG_TYPE, assetAt, assetLink, fieldImagePath, imageAssetNamed, linkProblem, linkedAssetName, openAsset, placeTitles, useAssets } from '../assets';
 import { openImageViewer } from './ImageViewer';
+import { pickImageAsset } from './AssetViewer';
+import Icon from './Icon';
 
+// 圖片欄位：值是圖片的路徑，或 [[資源名稱]]（連到資源，資源換檔或搬家都會跟著變）
 export default function ImageFieldInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  useAssets(); // 資源有變就重新找連到的檔案
   const [over, setOver] = useState(false);
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [value]); // 換了圖（包括外部改了卡片檔）就重新試著載入
-  const src = imageSrc(value);
-  const set = (path: string | null) => {
-    if (path === null) return;
+  const link = linkedAssetName(value);
+  const linked = link !== null ? imageAssetNamed(link) : undefined;
+  const path = fieldImagePath(value);
+  useEffect(() => setBroken(false), [path]); // 換了圖（包括外部改了卡片檔）就重新試著載入
+  const src = imageSrc(path);
+  const set = (next: string | null) => {
+    if (next === null) return;
     setBroken(false);
-    onChange(path);
+    onChange(next);
   };
   const choose = () => pickImage().then(set, imageError);
+  const chooseAsset = () => pickImageAsset((a) => set(assetLink(a.name)));
   const saveFirst = (files: File[]) => {
     if (files.length > 0) saveImageFile(files[0]).then(set, imageError);
   };
+  // 從資源區拖過來的：第一個圖片資源（還沒有檔案的也可以）
+  const draggedAsset = (data: string) => {
+    try {
+      const rels = JSON.parse(data) as string[];
+      return rels.map((r) => assetAt(r)).find((a) => a && (a.image || a.missing));
+    } catch {
+      return undefined;
+    }
+  };
+  const openLinked = () => linked && openAsset(linked.path);
   return (
     <div
       className={`image-field${over ? ' drop' : ''}${value ? '' : ' empty'}`}
@@ -28,13 +47,24 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
         saveFirst(files);
       }}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
+        const t = e.dataTransfer.types;
+        if (!t.includes('Files') && !t.includes(ASSET_DRAG_TYPE)) return;
         e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = t.includes('Files') ? 'copy' : 'move';
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         setOver(false);
+        const data = e.dataTransfer.getData(ASSET_DRAG_TYPE);
+        if (data) {
+          e.preventDefault();
+          e.stopPropagation();
+          const a = draggedAsset(data);
+          if (a) set(assetLink(a.name));
+          return;
+        }
         const files = imageFiles(e.dataTransfer.files);
         if (files.length === 0) return;
         e.preventDefault();
@@ -42,17 +72,34 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
       }}
     >
       {value ? (
-        broken ? (
-          <div className="image-field-missing">找不到圖片：{value}</div>
+        link !== null && !path ? (
+          <div className="image-field-missing">{linkProblem(link)}</div>
+        ) : broken ? (
+          <div className="image-field-missing">找不到圖片：{path}</div>
         ) : (
-          <img className="image-field-img" src={src} alt={value} draggable={false} onError={() => setBroken(true)} onClick={() => openImageViewer(value)} title="點一下放大" />
+          <img className="image-field-img" src={src} alt={link ?? path} draggable={false} onError={() => setBroken(true)} onClick={() => openImageViewer(path)} title="點一下放大" />
         )
       ) : (
-        <button type="button" className="image-field-placeholder" onClick={choose}>選擇圖片，或拖進來、Ctrl+V 貼上</button>
+        <div className="image-field-placeholder-row">
+          <button type="button" className="image-field-placeholder" onClick={choose}>選擇圖片，或拖進來、Ctrl+V 貼上</button>
+          <button type="button" className="text-btn" onClick={chooseAsset}>從資源選…</button>
+        </div>
       )}
       {value && (
         <div className="image-field-actions">
+          {link !== null && (
+            <button
+              type="button"
+              className="image-field-link"
+              title={linked ? `寫入的名稱：${link}\n${linked.missing ? '還沒有檔案' : linked.path}\n點一下打開這個資源` : '找不到這個資源'}
+              onClick={openLinked}
+              disabled={!linked}
+            >
+              <Icon icon="link" /> {linked ? [...placeTitles(linked), linked.note || linked.label].join(' › ') : link}
+            </button>
+          )}
           <button type="button" className="text-btn" onClick={choose}>換一張</button>
+          <button type="button" className="text-btn" onClick={chooseAsset}>從資源選…</button>
           <button type="button" className="text-btn" onClick={() => onChange('')}>移除</button>
         </div>
       )}

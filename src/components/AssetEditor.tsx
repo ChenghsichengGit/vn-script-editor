@@ -1,7 +1,7 @@
-// 資源的編輯視窗（像卡片的放大檢視那樣跳出來）：檔案（預覽、選檔、拖進來更換）、檔名（改了就把檔案改名）、名稱（資源.json 的備註）
-// 劇本裡存的一律是指令名稱（由路徑算出來），在檔名底下用小字標出來
+// 資源的編輯視窗（像卡片的放大檢視那樣跳出來）：檔案（預覽、選檔、拖進來更換）、顯示名稱（資源.json 的備註，畫面上都看這個）、檔名（改了就把檔案改名）
+// 劇本和卡片裡存的一律是由路徑算出來的名稱（例如 saki_normal），在檔名底下用小字標出來
 import { useEffect, useRef, useState } from 'react';
-import { AssetSource, assetName, attachAssetFile, closeAsset, nameProblem, renameAsset, splitExt, takeAssetNameFocus, updateAssetInfo, useAssets, useOpenAsset } from '../assets';
+import { AssetSource, assetName, attachAssetFile, closeAsset, confirmDetach, detachAssetFile, nameProblem, renameAsset, splitExt, takeAssetNameFocus, updateAssetInfo, useAssets, useOpenAsset } from '../assets';
 import { imageSrc } from '../images';
 import { ASSETS_ID, sectionMeta } from '../sections';
 import { errorText, useKeys } from '../hooks';
@@ -49,6 +49,12 @@ function AssetEditor({ path }: { path: string }) {
     setFileError(await attachAssetFile(path, source));
     setBusy(false);
   };
+  const detach = async () => {
+    if (!window.confirm(confirmDetach(file))) return;
+    setBusy(true);
+    setFileError(await detachAssetFile(path));
+    setBusy(false);
+  };
   const pick = async () => {
     try {
       const [first] = await window.api.pickAssetFiles();
@@ -78,7 +84,7 @@ function AssetEditor({ path }: { path: string }) {
   if (!asset) {
     body = <div className="asset-viewer-empty">{tree.exists ? `找不到「${path}」（可能被改名、搬移或刪除了）` : '讀取中…'}</div>;
   } else {
-    const preview = assetName(asset.folder, draft.trim() + ext);
+    const preview = assetName(asset.category, asset.folder, draft.trim() + ext);
     body = (
       <>
         {asset.missing ? (
@@ -108,6 +114,17 @@ function AssetEditor({ path }: { path: string }) {
           </div>
         )}
         <div className="asset-editor-grid">
+          <label htmlFor="asset-dialog-note">顯示名稱</label>
+          <div className="asset-editor-value">
+            <input
+              id="asset-dialog-note"
+              className="asset-editor-note"
+              value={asset.note}
+              placeholder={`例如：桃花 微笑（沒填就顯示檔名「${stem}」）`}
+              onChange={(e) => updateAssetInfo(path, { 備註: e.target.value })}
+            />
+          </div>
+
           <label htmlFor="asset-dialog-file">檔名</label>
           <div className="asset-editor-value">
             <span className="asset-editor-file">
@@ -125,7 +142,10 @@ function AssetEditor({ path }: { path: string }) {
               <span className="asset-import-ext">{ext}</span>
             </span>
             {!asset.missing && (
-              <button type="button" className="text-btn" disabled={busy} onClick={() => void pick()}>更換檔案…</button>
+              <>
+                <button type="button" className="text-btn" disabled={busy} onClick={() => void pick()}>更換檔案…</button>
+                <button type="button" className="text-btn" disabled={busy} onClick={() => void detach()}>拿掉檔案</button>
+              </>
             )}
             {error && (
               <span className="asset-editor-problem">
@@ -134,10 +154,10 @@ function AssetEditor({ path }: { path: string }) {
             )}
             <span className="asset-editor-cmd">
               {draft.trim() && draft.trim() !== stem ? (
-                <>指令名稱會變成 <code>{preview}</code>（按 Enter 改名）</>
+                <>寫入劇本和卡片的名稱會變成 <code>{preview}</code>（按 Enter 改名）</>
               ) : (
                 <>
-                  指令名稱 <code>{asset.name}</code>
+                  寫入的名稱 <code>{asset.name}</code>
                   <button
                     type="button"
                     className="text-btn"
@@ -153,17 +173,6 @@ function AssetEditor({ path }: { path: string }) {
                 </>
               )}
             </span>
-          </div>
-
-          <label htmlFor="asset-dialog-note">名稱</label>
-          <div className="asset-editor-value">
-            <input
-              id="asset-dialog-note"
-              className="asset-editor-note"
-              value={asset.note}
-              placeholder="例如：桃花 微笑（只用來顯示）"
-              onChange={(e) => updateAssetInfo(path, { 備註: e.target.value })}
-            />
           </div>
         </div>
       </>

@@ -1,8 +1,8 @@
 // 資源：專案裡的「資源/」資料夾，檔案在檔案總管裡管理，這裡只負責讀出來
 // 第一層資料夾是類別（立繪、道具、序列圖…），類別名稱也是指令參數的名稱：用法寫 [立繪] 就會列出立繪的名稱
-// 類別下面的檔案就是資源，名稱 = 從類別下一層開始的路徑用 _ 接起來、去掉副檔名
-//   資源/立繪/桃花/常服/一般.png → 桃花_常服_一般
-//   檔名本身已經是完整名稱（資源/立繪/桃花/常服/桃花_常服_一般.png）就直接用
+// 類別下面的檔案就是資源，名稱 = 從類別開始的路徑用 _ 接起來、去掉副檔名
+//   資源/立繪/桃花/常服/一般.png → 立繪_桃花_常服_一般
+//   檔名開頭已經寫了後面幾層（資源/立繪/桃花/常服/桃花_常服_一般.png）就不重複接 → 立繪_桃花_常服_一般
 // 每個資源另外可以有備註名稱和說明，存在專案根目錄的「資源.json」（key = 相對專案的路徑）；備註名稱只用來顯示，劇本裡存的一律是名稱
 // 也可以先新增還沒有檔案的資源：只記在資源.json（key = 不含副檔名的路徑，「待補檔案」: true），之後再給檔案
 import { useSyncExternalStore } from 'react';
@@ -10,11 +10,12 @@ import { joinPath } from './projectFiles';
 
 export const ASSET_DIR = '資源';
 export const ASSET_META_FILE = '資源.json';
+export const ASSET_DRAG_TYPE = 'application/x-vn-asset'; // 從資源樹拖曳：內容是 JSON 陣列（相對專案的路徑）
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif']);
 const MAX_DEPTH = 12; // 資料夾最多往下讀幾層（避免捷徑繞圈）
 
 export interface Asset {
-  name: string; // 指令裡用的名稱，例如 桃花_常服_一般
+  name: string; // 指令裡用的名稱，例如 立繪_桃花_常服_一般
   label: string; // 樹狀清單上顯示的短名稱（檔名去掉副檔名），例如 一般
   folder: string; // 類別裡的子資料夾（/ 分隔，類別本身 = 空字串），例如 桃花/常服
   path: string; // 相對專案資料夾的路徑，例如 資源/立繪/桃花/常服/一般.png
@@ -42,12 +43,17 @@ export const EMPTY_ASSETS: AssetTree = { exists: false, categories: [] };
 const byName = (a: string, b: string) => a.localeCompare(b, 'zh-Hant', { numeric: true });
 const skipped = (name: string) => name.startsWith('.') || name.startsWith('~$') || /^(thumbs\.db|desktop\.ini)$/i.test(name);
 
-export function assetName(folder: string, file: string): string {
+// 寫入的名稱：類別＋資料夾＋檔名，用 _ 接起來（例如 立繪/momoka/一般.png → 立繪_momoka_一般）
+//   檔名開頭已經寫了後面幾層（例如 momoka_一般.png）就不重複接
+export function assetName(category: string, folder: string, file: string): string {
   const dot = file.lastIndexOf('.');
   const base = dot > 0 ? file.slice(0, dot) : file;
-  const prefix = folder.split('/').filter(Boolean).join('_');
-  if (!prefix || base === prefix || base.startsWith(`${prefix}_`)) return base;
-  return `${prefix}_${base}`;
+  const segs = [category, ...folder.split('/')].filter(Boolean);
+  for (let k = 0; k < segs.length; k++) {
+    const tail = segs.slice(k).join('_');
+    if (base === tail || base.startsWith(`${tail}_`)) return [...segs.slice(0, k), base].join('_');
+  }
+  return [...segs, base].join('_');
 }
 
 async function scanCategory(root: string, category: string): Promise<AssetCategory> {
@@ -72,7 +78,7 @@ async function scanCategory(root: string, category: string): Promise<AssetCatego
         const dot = e.name.lastIndexOf('.');
         const ext = dot > 0 ? e.name.slice(dot + 1).toLowerCase() : '';
         assets.push({
-          name: assetName(folder, e.name),
+          name: assetName(category, folder, e.name),
           label: dot > 0 ? e.name.slice(0, dot) : e.name,
           folder,
           path: [...rel, e.name].join('/'),
@@ -171,6 +177,7 @@ let byPath = new Map<string, Asset>();
 let lastWritten: string | null = null; // 最後一次自己寫出去的內容：監看通知讀回來一樣就不用重讀
 let writeTimer: number | undefined;
 const listeners = new Set<() => void>();
+let keepForHmr = () => {}; // 開發版：狀態變了就存一份給熱更新後的新版（見檔案最後）
 
 const metaPath = () => joinPath(root, ASSET_META_FILE);
 export const assetAbsPath = (rel: string) => joinPath(root, ...rel.split('/'));
@@ -204,7 +211,7 @@ function rebuild() {
     }
     // 同一個資料夾裡已經有同名的檔案：就是那個檔案（setScannedAssets 會把記錄搬過去）
     if (cat.assets.some((a) => a.folder === at.folder && a.label.toLowerCase() === at.label.toLowerCase())) continue;
-    cat.assets.push({ name: assetName(at.folder, at.label), label: at.label, folder: at.folder, path: key, image: false, duplicate: false, category: at.category, note: '', desc: '', missing: true });
+    cat.assets.push({ name: assetName(at.category, at.folder, at.label), label: at.label, folder: at.folder, path: key, image: false, duplicate: false, category: at.category, note: '', desc: '', missing: true });
   }
   merged = {
     exists: scanned.exists,
@@ -222,6 +229,7 @@ function rebuild() {
       return { ...c, assets };
     }),
   };
+  keepForHmr();
   listeners.forEach((f) => f());
 }
 
@@ -332,6 +340,7 @@ export async function flushAssetMeta(forRoot = root) {
   writeTimer = undefined;
   const text = serialize();
   lastWritten = text;
+  keepForHmr();
   const exists = await window.api.exists(metaPath()).catch(() => false);
   if (!exists && text.trim() === '{}') return; // 沒有任何備註：不用特地建檔
   await window.api.writeText(metaPath(), text).catch((e) => window.alert(`無法儲存「${ASSET_META_FILE}」：${e instanceof Error ? e.message : String(e)}`));
@@ -380,11 +389,54 @@ export function assetNamed(name: string) {
   return undefined;
 }
 export const assetTitle = (a: Asset) => a.note || a.name;
+// 劇本裡給人看的名稱：類別＋資料夾＋資源，都用顯示名稱，用 _ 接起來（例如 立繪_桃花_一般）
+export const assetScriptTitle = (a: Asset) => [...placeTitles(a), a.note || a.label].join('_');
+// 用顯示名稱找資源（category 有給 = 只找那個類別）；「立繪_桃花_一般」這種完整的寫法也算；可能不只一個
+export function assetsByNote(note: string, category?: string): Asset[] {
+  const n = note.trim();
+  if (!n) return [];
+  return merged.categories
+    .filter((c) => !category || c.name === category)
+    .flatMap((c) => c.assets.filter((a) => a.note === n || (a.name !== n && assetScriptTitle(a) === n)));
+}
+
+// 資料夾（含類別）的顯示名稱：也存在資源.json 的「備註」，key 是資料夾路徑（例如 資源/立繪/saki）
+//   只是畫面上顯示用，寫入的名稱、指令參數都還是用資料夾原本的名字
+export const folderNote = (rel: string) => meta[rel]?.備註?.trim() ?? '';
+export const setFolderNote = (rel: string, note: string) => updateAssetInfo(rel, { 備註: note.trim() });
+// 類別／資料夾路徑的每一段，用顯示名稱（沒設 = 原名）
+export function placeTitles(place: AssetPlace): string[] {
+  const segs = [place.category, ...place.folder.split('/').filter(Boolean)];
+  return segs.map((s, i) => folderNote([ASSET_DIR, ...segs.slice(0, i + 1)].join('/')) || s);
+}
+
+// 圖片欄位可以連到資源：值寫成 [[資源名稱]]，顯示時才去找資源的檔案（資源換檔、搬資料夾都會跟著變）
+export const linkedAssetName = (value: string) => /^\[\[([^\]\n]+)\]\]$/.exec(value.trim())?.[1].trim() ?? null;
+export const assetLink = (name: string) => `[[${name}]]`;
+export function imageAssetNamed(name: string) {
+  const all = merged.categories.flatMap((c) => c.assets.filter((a) => a.name === name));
+  return all.find((a) => a.image && !a.missing) ?? all[0];
+}
+// 連到的資源為什麼顯示不出來（顯示得出來 = null）
+export function linkProblem(name: string) {
+  const a = imageAssetNamed(name);
+  if (!a) return `找不到資源：${name}`;
+  if (a.missing) return `「${assetTitle(a)}」還沒有檔案`;
+  if (!a.image) return `「${assetTitle(a)}」不是圖片`;
+  return null;
+}
+// 圖片欄位實際要顯示的檔案（連到的資源找不到或還沒有檔案 = ''）
+export function fieldImagePath(value: string) {
+  const name = linkedAssetName(value);
+  if (name === null) return value.trim();
+  const a = imageAssetNamed(name);
+  return a && a.image && !a.missing ? a.path : '';
+}
 
 // App 提供的動作：打開資源視窗前（關掉卡片的放大檢視）、重新讀資料夾
 type AssetActions = { beforeOpen: () => void; rescan: () => void };
 let actions: AssetActions = { beforeOpen: () => undefined, rescan: () => undefined };
-export const setAssetActions = (a: AssetActions) => void (actions = a);
+export const setAssetActions = (a: AssetActions) => void ((actions = a), keepForHmr());
 export const rescanAssetFolder = () => actions.rescan();
 
 // 開著的資源編輯視窗（null = 關著）
@@ -392,6 +444,7 @@ let openPath: string | null = null;
 const openListeners = new Set<() => void>();
 function setOpenPath(p: string | null) {
   openPath = p;
+  keepForHmr();
   openListeners.forEach((f) => f());
 }
 export const useOpenAsset = () =>
@@ -508,6 +561,32 @@ export async function addAssetFiles(place: AssetPlace, sources: AssetSource[]): 
 }
 
 // 刪除資源：有檔案就刪檔，備註一起刪
+export const confirmDetach = (file: string) =>
+  `要拿掉「${file}」嗎？\n檔案會直接從硬碟刪除，無法復原；資源會留著（變成「還沒有檔案」），顯示名稱和寫入的名稱都不變。`;
+// 拿掉檔案：檔案從硬碟刪掉，資源留著變回「還沒有檔案」（顯示名稱、說明、寫入的名稱都不變）
+export async function detachAssetFile(rel: string): Promise<string | null> {
+  const asset = byPath.get(rel);
+  if (!asset || asset.missing) return '這個資源沒有檔案';
+  const key = `${rel.slice(0, rel.lastIndexOf('/'))}/${asset.label}`;
+  try {
+    await window.api.remove(joinPath(root, ...rel.split('/')), { recursive: false });
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  // 掃描結果先拿掉這個檔案（不然重新掃描前會被當成「資料夾裡出現了檔案」又接回去）
+  scanned = { ...scanned, categories: scanned.categories.map((c) => ({ ...c, assets: c.assets.filter((a) => a.path !== rel) })) };
+  const next = { ...meta };
+  const info = next[rel];
+  delete next[rel];
+  next[key] = { ...info, 待補檔案: true };
+  meta = next;
+  rebuild();
+  scheduleWrite();
+  assetMoved(rel, key);
+  rescanAssetFolder();
+  return null;
+}
+
 export async function removeAsset(rel: string) {
   if (!byPath.get(rel)?.missing) await window.api.remove(joinPath(root, ...rel.split('/')), { recursive: true });
   dropAssetInfo(rel);
@@ -545,16 +624,17 @@ export async function renameAsset(rel: string, name: string): Promise<string | n
 }
 
 // 開發時改了這個檔案（熱更新）：讀過的資源、備註、開著的視窗留著，不然畫面會以為沒有資源
+//   這個檔案的更新是由引用它的元件接手（App 等），舊版的 dispose 不一定會被呼叫，
+//   所以狀態一變就存一份到 hot.data（新舊版共用同一個物件），新版載入時直接拿來用
 if (import.meta.hot) {
-  const saved = import.meta.hot.data.assets as
+  const hot = import.meta.hot;
+  const saved = hot.data.assets as
     | { root: string; scanned: AssetTree; meta: Record<string, AssetInfo>; lastWritten: string | null; openPath: string | null; actions: AssetActions }
     | undefined;
+  keepForHmr = () => void (hot.data.assets = { root, scanned, meta, lastWritten, openPath, actions });
   if (saved) {
     ({ root, scanned, meta, lastWritten, openPath, actions } = saved);
     rebuild();
   }
-  import.meta.hot.dispose((data) => {
-    void flushAssetMeta();
-    data.assets = { root, scanned, meta, lastWritten, openPath, actions };
-  });
+  hot.dispose(() => void flushAssetMeta());
 }

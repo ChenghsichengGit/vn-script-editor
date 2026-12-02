@@ -3,17 +3,27 @@ import monaco from './monaco';
 import { Card, CardSectionId, Schemas } from './model';
 import { sectionMeta } from './sections';
 import { rubyProblems } from './ruby';
-import { ASSET_DIR, Asset, AssetTree, findAsset } from './assets';
+import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset, openAsset, placeTitles } from './assets';
 
 export const LANGUAGE_ID = 'vns';
 
-type ParamType = 'int' | 'float' | 'text';
+type ParamType = 'int' | 'float' | 'text' | 'bool'; // 寫 string 等於 text
+// 參數可以寫的類型（[time:int]）：清單和說明用
+export const PARAM_TYPES: { name: string; desc: string }[] = [
+  { name: 'int', desc: '整數，例如 3、-1' },
+  { name: 'float', desc: '小數，例如 0.5' },
+  { name: 'text', desc: '任何文字' },
+  { name: 'string', desc: '任何文字（跟 text 一樣）' },
+  { name: 'bool', desc: '只能填 true 或 false' },
+];
+const TYPE_RE = 'int|float|text|string|bool';
 
 type Param =
   | { kind: 'ref'; name: string; type?: ParamType; optional: boolean; def?: string; desc?: string } // [名字]、[time:int=0]、[time:int?：說明]
   | { kind: 'choice'; options: string[] } // in|out
   | { kind: 'literal'; text: string; desc?: string }; // 固定字（in：淡入）
-type Choice = { label: string; detail: string; filter?: string }; // filter：打字時也比對這段（資源的備註名稱）
+// filter：打字時也比對這段（資源的顯示名稱）；display：清單上顯示的字（資源的顯示名稱；寫進去的還是 label）
+type Choice = { label: string; detail: string; filter?: string; display?: string; sub?: string }; // sub：display 旁邊的小字（寫入的名稱）
 
 interface Usage {
   params: Param[];
@@ -23,11 +33,12 @@ interface Usage {
 }
 
 type Command = { name: string; usages: Usage[]; description: string }; // name 含 #，例如 #name
-type ParamValue = { value: string; source: string; note?: string };
+type ParamValue = { value: string; source: string; title?: string; filter?: string }; // title：資源給人看的名稱（立繪_桃花_一般）
 
 let commands: Command[] = [];
 let paramValues = new Map<string, ParamValue[]>(); // 參數名稱 → 可選的值
 let paramSources = new Map<string, string[]>(); // 參數名稱 → 在欄位設定裡是哪個區塊的哪個欄位（例如「角色的名稱」）
+let assetCategoryNames = new Set<string>(); // 資源類別（也是參數名稱）
 
 const fieldOf = (card: Card, key: string) => card.fields.find((f) => f.key === key)?.value.trim() ?? '';
 const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -40,14 +51,15 @@ function parseBracket(inner: string): Param | null {
     const ch = inner[i];
     if (ch !== '：' && ch !== ':') continue;
     const after = inner.slice(i + 1);
-    if (ch === ':' && /^(int|float|text)\??(=[^：:]*)?(?=[：:]|$)/.test(after)) continue;
+    if (ch === ':' && new RegExp(`^(${TYPE_RE})\\??(=[^：:]*)?(?=[：:]|$)`).test(after)) continue;
     head = inner.slice(0, i);
     desc = after.trim();
     break;
   }
-  const ref = /^([^:?=]+)(?::(int|float|text))?(\?)?(?:=(.*))?$/.exec(head.trim());
+  const ref = new RegExp(`^([^:?=]+)(?::(${TYPE_RE}))?(\\?)?(?:=(.*))?$`).exec(head.trim());
   if (!ref) return null;
-  return { kind: 'ref', name: ref[1].trim(), type: ref[2] as ParamType | undefined, optional: !!ref[3] || ref[4] !== undefined, def: ref[4], desc };
+  const type = (ref[2] === 'string' ? 'text' : ref[2]) as ParamType | undefined;
+  return { kind: 'ref', name: ref[1].trim(), type, optional: !!ref[3] || ref[4] !== undefined, def: ref[4], desc };
 }
 
 function parseParam(token: string): Param {
@@ -151,12 +163,14 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     const list = paramValues.get(category.name) ?? [];
     for (const a of category.assets) {
       if (list.some((v) => v.value === a.name)) continue;
-      const where = [ASSET_DIR, category.name, ...a.folder.split('/').filter(Boolean)].join('／');
-      list.push({ value: a.name, source: a.note ? `${a.note}　${where}` : where, note: a.note || undefined });
+      const where = [ASSET_DIR, ...placeTitles(a)].join('／'); // 資料夾有顯示名稱就用顯示名稱
+      const title = assetScriptTitle(a);
+      list.push({ value: a.name, source: where, title, filter: [...new Set([a.name, a.note, title])].filter(Boolean).join(' ') });
     }
     paramValues.set(category.name, list);
-    addSource(category.name, `${ASSET_DIR}／${category.name}`);
+    addSource(category.name, `${ASSET_DIR}／${placeTitles({ category: category.name, folder: '' })[0]}`);
   }
+  assetCategoryNames = new Set(assets.categories.map((c) => c.name));
   for (const model of monaco.editor.getModels()) refresh(model);
   for (const cb of [...dataListeners]) cb();
 }
@@ -190,8 +204,49 @@ function accepts(u: Usage, p: Param, word: string) {
   if (p.kind === 'choice') return p.options.includes(word);
   if (p.type === 'int' && !/^-?\d+$/.test(word)) return false;
   if (p.type === 'float' && !/^-?\d+(\.\d+)?$/.test(word)) return false;
+  if (p.type === 'bool') return word === 'true' || word === 'false';
   const list = allowedValues(u, p.name);
-  return list.length === 0 || list.includes(word);
+  return list.length === 0 || list.includes(word) || !!noteTarget(u, p, word); // 資源的顯示名稱也算（之後會換成寫入的名稱）
+}
+// 這個位置是資源參數、打的是那個類別裡某個資源的顯示名稱：回傳符合的資源（可能不只一個）
+function noteMatches(u: Usage, p: Param, word: string): Asset[] {
+  if (p.kind !== 'ref' || u.ownOptions.has(p.name)) return [];
+  return assetsByNote(word, p.name);
+}
+// 只有一個符合 = 可以換成它的寫入名稱
+function noteTarget(u: Usage, p: Param, word: string) {
+  const hits = noteMatches(u, p, word);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+// 這一行裡寫成「顯示名稱」的資源參數 → 要換成寫入的名稱（start/end 是第幾個字，0 起算，end 不含）
+//   只換確定的：那個類別裡只有一個資源叫這個顯示名稱，而且這個字不是本來就合法的值
+export function displayNameFixes(raw: string): { start: number; end: number; name: string }[] {
+  if (HEADING.test(raw)) return [];
+  const text = codeOf(raw);
+  const line = parseLine(text);
+  const cmd = line && findCommand(line.name);
+  if (!line || !cmd) return [];
+  const re = /\S+/g;
+  re.lastIndex = line.indent + line.name.length;
+  const out: { start: number; end: number; name: string }[] = [];
+  const words: string[] = [];
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const word = m[0];
+    const usages = matchUsages(cmd, words);
+    const i = words.length;
+    const plain = usages.some((u) => {
+      const p = u.params[i];
+      if (!p) return false;
+      if (p.kind !== 'ref') return accepts(u, p, word);
+      const list = allowedValues(u, p.name);
+      return list.length === 0 || list.includes(word);
+    });
+    const target = plain ? null : usages.map((u) => u.params[i] && noteTarget(u, u.params[i], word)).find(Boolean);
+    if (target) out.push({ start: m.index, end: m.index + word.length, name: target.name });
+    words.push(target ? target.name : word);
+  }
+  return out;
 }
 
 const matchUsages = (cmd: Command, words: string[]) =>
@@ -199,7 +254,8 @@ const matchUsages = (cmd: Command, words: string[]) =>
 function paramChoices(u: Usage, p: Param): Choice[] {
   if (p.kind === 'choice') return p.options.map((o) => ({ label: o, detail: '' }));
   if (p.kind === 'literal') return [{ label: p.text, detail: p.desc || u.description || u.format }];
-  const values = u.ownOptions.get(p.name) ?? (paramValues.get(p.name) ?? []).map((v) => ({ label: v.value, detail: v.source, filter: v.note && `${v.value} ${v.note}` }));
+  if (p.type === 'bool') return [{ label: 'true', detail: p.desc || '是' }, { label: 'false', detail: p.desc || '否' }];
+  const values = u.ownOptions.get(p.name) ?? (paramValues.get(p.name) ?? []).map((v): Choice => (v.title ? { label: v.value, detail: v.source, filter: v.filter, display: v.title, sub: v.value } : { label: v.value, detail: v.source }));
   return values.length > 0 || p.def === undefined ? values : [{ label: p.def, detail: '預設值' }];
 }
 
@@ -221,7 +277,14 @@ export function checkScript(lines: string[]): ScriptProblem[] {
     for (let m = re.exec(text); m; m = re.exec(text)) parts.push({ word: m[0], start: m.index });
     // 第一個對不上任何寫法的段落標「參數錯誤」（後面的不再檢查）；都對但還缺必填的參數，指令名稱標「缺少參數」
     const bad = parts.find((part, i) => !matchUsages(cmd, parts.slice(0, i).map((p) => p.word)).some((u) => u.params[i] && accepts(u, u.params[i], part.word)));
-    if (bad) return mark('參數錯誤', bad.start, bad.start + bad.word.length);
+    if (bad) {
+      // 打的是顯示名稱，但同一類別裡有好幾個資源叫這個名稱：要從清單選
+      const i = parts.indexOf(bad);
+      const same = matchUsages(cmd, parts.slice(0, i).map((p) => p.word))
+        .map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word).length : 0))
+        .find((n) => n > 1);
+      return mark(same ? `有 ${same} 個資源叫「${bad.word}」，請從清單選` : '參數錯誤', bad.start, bad.start + bad.word.length);
+    }
     const words = parts.map((p) => p.word);
     if (!matchUsages(cmd, words).some((u) => u.params.slice(words.length).every((p) => p.kind === 'ref' && p.optional)))
       mark('缺少參數', line.indent, line.indent + line.name.length);
@@ -251,6 +314,169 @@ export function assetArgs(raw: string): { start: number; end: number; asset: Ass
     }
   });
   return out;
+}
+
+// 一般劇本編輯器：資源參數打的是顯示名稱 → 打完（後面按了空白，或游標離開那一行）換成寫入的名稱
+//   游標還碰著的那個字先不換（可能還在打）
+export function fixDisplayNamesIn(editor: monaco.editor.IStandaloneCodeEditor) {
+  let lastLine = editor.getPosition()?.lineNumber ?? 1;
+  const fixLine = (lineNumber: number) => {
+    const model = editor.getModel();
+    if (!model || model.getLanguageId() !== LANGUAGE_ID || lineNumber > model.getLineCount()) return;
+    const pos = editor.getPosition();
+    const caret = pos && pos.lineNumber === lineNumber ? pos.column - 1 : -1;
+    const fixes = displayNameFixes(model.getLineContent(lineNumber)).filter((f) => caret < f.start || caret > f.end);
+    if (!fixes.length) return;
+    editor.executeEdits(
+      'vns-display-name',
+      fixes.map((f) => ({ range: new monaco.Range(lineNumber, f.start + 1, lineNumber, f.end + 1), text: f.name })),
+    );
+  };
+  editor.onDidChangeCursorPosition((e) => {
+    const line = e.position.lineNumber;
+    if (line === lastLine) return;
+    const prev = lastLine;
+    lastLine = line;
+    setTimeout(() => fixLine(prev), 0);
+  });
+  editor.onDidChangeModelContent((e) => {
+    if (e.isFlush) return; // 整個換掉（載入檔案）不處理
+    setTimeout(() => fixLine(editor.getPosition()?.lineNumber ?? 1), 0);
+  });
+}
+
+// 滑鼠移到資源標籤上的提示（兩種劇本編輯器共用）
+export const chipTip = (a: Asset) => `${a.name}\nCtrl＋左鍵：開啟詳情　點一下：換別的　雙擊：改原文`;
+
+// 一般劇本編輯器：資源參數畫成淺藍底的「立繪_桃花_一般」標籤（原文藏起來，檔案裡存的還是寫入的名稱）
+//   標籤是一整塊：游標左右移動直接跳過、Backspace／Delete 整個刪掉、選取時一起反白
+//   點一下：打開清單換別的資源；雙擊：變回原文修改（游標離開就變回標籤）；Ctrl＋左鍵：開啟資源詳情
+export function assetLabelsIn(editor: monaco.editor.IStandaloneCodeEditor) {
+  const labels = editor.createDecorationsCollection();
+  type Arg = { range: monaco.Range; asset: Asset };
+  let args: Arg[] = [];
+  let open: { line: number; column: number } | null = null; // 雙擊打開、顯示原文的那一個（起點）
+  const isOpen = (a: Arg) => !!open && open.line === a.range.startLineNumber && open.column === a.range.startColumn;
+  const closedArgs = () => args.filter((a) => !isOpen(a));
+  const scan = () => {
+    const model = editor.getModel();
+    args = [];
+    if (!model || model.getLanguageId() !== LANGUAGE_ID) return;
+    for (let n = 1; n <= model.getLineCount(); n++)
+      for (const a of assetArgs(model.getLineContent(n))) args.push({ range: new monaco.Range(n, a.start + 1, n, a.end + 1), asset: a.asset });
+  };
+  const paint = () => {
+    const sel = editor.getSelection();
+    // 游標離開打開的那一個 → 變回標籤
+    if (open && sel) {
+      const o = args.find(isOpen);
+      if (!o || !monaco.Range.areIntersectingOrTouching(o.range, sel)) open = null;
+    }
+    labels.set(
+      args.map(({ range, asset }): monaco.editor.IModelDeltaDecoration => {
+        const hoverMessage = { value: chipTip(asset).replace('\n', '\n\n') };
+        if (isOpen({ range, asset })) return { range, options: { inlineClassName: 'vns-asset-raw-open', hoverMessage } };
+        const selected = !!sel && !sel.isEmpty() && sel.containsRange(range);
+        return {
+          range,
+          options: {
+            inlineClassName: 'vns-asset-hidden',
+            inlineClassNameAffectsLetterSpacing: true,
+            before: { content: assetScriptTitle(asset), inlineClassName: `vns-asset-label${selected ? ' selected' : ''}`, cursorStops: monaco.editor.InjectedTextCursorStops.None },
+            hoverMessage,
+          },
+        };
+      }),
+    );
+  };
+  const update = () => (scan(), paint());
+  // 游標跑進關著的標籤中間：移到邊上，往哪邊走就移到哪邊
+  let last = editor.getPosition();
+  const skip = () => {
+    const sel = editor.getSelection();
+    const pos = editor.getPosition();
+    const prev = last;
+    last = pos;
+    if (!sel || !pos || !sel.isEmpty()) return;
+    const a = closedArgs().find((x) => x.range.startLineNumber === pos.lineNumber && x.range.startColumn < pos.column && pos.column < x.range.endColumn);
+    if (!a) return;
+    const { startColumn: s, endColumn: e } = a.range;
+    const sameLine = prev && prev.lineNumber === pos.lineNumber;
+    const column = sameLine && prev.column >= e ? s : sameLine && prev.column <= s ? e : pos.column - s < e - pos.column ? s : e;
+    last = { lineNumber: pos.lineNumber, column } as monaco.Position;
+    editor.setPosition({ lineNumber: pos.lineNumber, column });
+  };
+  const hitLabel = (e: monaco.editor.IEditorMouseEvent) => {
+    const el = e.target.element;
+    if (!el?.closest('.vns-asset-label') || !e.target.position) return null;
+    const { lineNumber, column } = e.target.position;
+    return closedArgs().find((a) => a.range.startLineNumber === lineNumber && column >= a.range.startColumn && column <= a.range.endColumn) ?? null;
+  };
+  let keep: monaco.Selection | null = null; // Ctrl＋按下前原本的游標
+  let afterUp: (() => void) | null = null;
+  const offs = [
+    editor.onDidChangeModel(() => ((open = null), update())),
+    editor.onDidChangeModelContent(update),
+    editor.onDidChangeModelLanguage(update),
+    editor.onDidChangeCursorSelection(() => (skip(), paint())),
+    editor.onMouseDown((e) => {
+      if (!e.event.leftButton) return;
+      const hit = hitLabel(e);
+      if (!hit) return;
+      e.event.preventDefault();
+      e.event.stopPropagation();
+      if (e.event.ctrlKey || e.event.metaKey) {
+        const before = keep;
+        afterUp = () => before && editor.setSelection(before); // 游標留在原地
+        openAsset(hit.asset.path);
+      } else if (e.event.detail >= 2) {
+        open = { line: hit.range.startLineNumber, column: hit.range.startColumn };
+        afterUp = () => (editor.setPosition(hit.range.getEndPosition()), paint());
+      } else {
+        // 游標放在名稱前面打開清單，選了就換掉整個名稱
+        afterUp = () => (editor.setPosition(hit.range.getStartPosition()), editor.trigger('asset-label', 'editor.action.triggerSuggest', {}));
+      }
+    }),
+    editor.onMouseUp(() => {
+      const run = afterUp;
+      afterUp = null;
+      run?.();
+    }),
+    // 雙擊打開的原文：Enter／Esc 結束修改（補齊清單開著時讓給清單）、離開編輯器也結束
+    editor.onKeyDown((e) => {
+      if (!open || (e.keyCode !== monaco.KeyCode.Enter && e.keyCode !== monaco.KeyCode.Escape) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (editor.getDomNode()?.querySelector('.suggest-widget.visible')) return;
+      const o = args.find(isOpen);
+      open = null;
+      e.preventDefault();
+      e.stopPropagation();
+      if (o) editor.setPosition(o.range.getEndPosition());
+      paint();
+    }),
+    editor.onDidBlurEditorText(() => {
+      if (!open) return;
+      open = null;
+      paint();
+    }),
+    editor.onKeyDown((e) => {
+      const back = e.keyCode === monaco.KeyCode.Backspace;
+      if ((!back && e.keyCode !== monaco.KeyCode.Delete) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const sels = editor.getSelections();
+      const pos = editor.getPosition();
+      if (!pos || sels?.length !== 1 || !sels[0].isEmpty()) return;
+      const a = closedArgs().find((x) => x.range.startLineNumber === pos.lineNumber && (back ? x.range.endColumn : x.range.startColumn) === pos.column);
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
+      editor.executeEdits('asset-label', [{ range: a.range, text: '' }]);
+    }),
+  ];
+  editor.getContainerDomNode().addEventListener('mousedown', (e) => void (keep = e.ctrlKey || e.metaKey ? editor.getSelection() : null), true);
+  // 補全清單從標籤前面打開時，選了要換掉整個名稱（不是插在前面）
+  editor.updateOptions({ suggest: { insertMode: 'replace' } });
+  const offData = onScriptDataChange(update);
+  update();
+  editor.onDidDispose(() => (offs.forEach((d) => d.dispose()), offData()));
 }
 
 function validate(model: monaco.editor.ITextModel) {
@@ -320,7 +546,17 @@ const usageNote = (u: Usage) => {
   return note ? `${u.format}：${note}` : u.format;
 };
 
-export type ScriptCompletion = { kind: 'command' | 'value'; label: string; detail: string; documentation?: string; insertText: string; retrigger: boolean; filterText?: string };
+export type ScriptCompletion = {
+  kind: 'command' | 'value';
+  label: string;
+  detail: string;
+  documentation?: string;
+  insertText: string;
+  retrigger: boolean;
+  filterText?: string;
+  display?: string; // 清單上顯示的字（沒有 = label）
+  sub?: string; // display 旁邊的小字
+};
 export function completionsAt(before: string): { from: number; items: ScriptCompletion[] } {
   const none = { from: before.length, items: [] };
   if (before.includes('//') || HEADING.test(before)) return none; // 在註解或標題裡
@@ -362,6 +598,8 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
     insertText: hasMore ? `${c.label} ` : c.label,
     retrigger: hasMore,
     ...(c.filter && { filterText: c.filter }),
+    ...(c.display && { display: c.display }),
+    ...(c.sub && { sub: c.sub }),
   }));
   return { from: before.length - typing.length, items };
 }
@@ -393,17 +631,6 @@ function sheet() {
   return hintSheet;
 }
 
-const noteClasses = new Map<string, string>();
-function noteClass(note: string) {
-  let cls = noteClasses.get(note);
-  if (!cls) {
-    cls = `vns-n${noteClasses.size}`;
-    noteClasses.set(note, cls);
-    sheet().insertRule(`.monaco-editor .${cls}::after { content: ${JSON.stringify(note)}; }`);
-  }
-  return cls;
-}
-
 function showHints(model: monaco.editor.ITextModel) {
   const decorations: monaco.editor.IModelDeltaDecoration[] = [];
   if (model.getLanguageId() === LANGUAGE_ID) {
@@ -413,14 +640,6 @@ function showHints(model: monaco.editor.ITextModel) {
       if (level) {
         decorations.push({ range: new monaco.Range(n, 1, n, 1), options: { isWholeLine: true, className: `vns-h${level}-line` } });
         continue;
-      }
-      // 資源參數後面用淡色顯示備註名稱（劇本裡存的還是名稱）
-      for (const arg of assetArgs(full)) {
-        if (!arg.asset.note) continue;
-        decorations.push({
-          range: new monaco.Range(n, arg.start + 1, n, arg.end + 1),
-          options: { afterContentClassName: `vns-asset-note ${noteClass(arg.asset.note)}`, hoverMessage: { value: `資源「${arg.asset.name}」：${arg.asset.note}` } },
-        });
       }
       const text = codeOf(full); // 有註解時，提示畫在註解前面
       const hint = missingLabel(text);
@@ -475,14 +694,23 @@ export function registerScriptLanguage() {
   monaco.languages.registerCompletionItemProvider(LANGUAGE_ID, {
     triggerCharacters: ['#', ' '],
     provideCompletionItems(model, position) {
-      const { from, items } = completionsAt(model.getLineContent(position.lineNumber).slice(0, position.column - 1));
-      const range = new monaco.Range(position.lineNumber, from + 1, position.lineNumber, position.column);
+      const lineText = model.getLineContent(position.lineNumber);
+      const { from, items } = completionsAt(lineText.slice(0, position.column - 1));
+      const insert = new monaco.Range(position.lineNumber, from + 1, position.lineNumber, position.column);
+      // 游標後面還接著字（例如點了資源標籤，游標在名稱前面）：選了就換掉整個字，不補空白、不再跳下一個
+      const rest = /^[^\s]*/.exec(lineText.slice(position.column - 1))![0].length;
+      const range = { insert, replace: insert.setEndPosition(position.lineNumber, position.column + rest) };
       const { Keyword, Value } = monaco.languages.CompletionItemKind;
       return {
-        suggestions: items.map((c, i) => ({
+        suggestions: items.map(({ display, sub, ...c }, i) => ({
           ...c,
+          ...(rest > 0 && { insertText: c.label }),
+          // 資源顯示「立繪_桃花_一般」，旁邊小字是寫入的名稱，最右邊是路徑；寫進去的是 insertText
+          label: display ? { label: display, detail: sub && ` ${sub}`, description: c.detail } : c.label,
+          ...(display && { detail: undefined }),
+          filterText: c.filterText ?? c.label,
           kind: c.kind === 'command' ? Keyword : Value,
-          command: c.retrigger ? { id: 'editor.action.triggerSuggest', title: '' } : undefined,
+          command: c.retrigger && rest === 0 ? { id: 'editor.action.triggerSuggest', title: '' } : undefined,
           range,
           sortText: String(i).padStart(4, '0'), // 照欄位裡寫的順序排，不要被改成字母順序
         })),
@@ -528,11 +756,63 @@ export function usedParams(): Map<string, string[]> {
 
 export const definedParams = () => paramSources;
 
+// 指令卡格式裡的 [ ]：畫成標籤用。位置都是字的位置（0 起算，to 不含）
+export type BracketPart = {
+  from: number; // [ 的位置
+  to: number; // ] 後面
+  name: string;
+  nameFrom: number;
+  nameTo: number;
+  type?: string; // 照寫的（string 不換成 text）
+  typeFrom?: number;
+  typeTo?: number;
+  rest: string; // 類型後面的部分（?、=預設值、：說明）
+  title: string; // 名稱要顯示的字（資源類別有顯示名稱就用顯示名稱）
+  sources: string[]; // 這個參數的值從哪來
+  assetCategory: boolean;
+};
+export function bracketParts(text: string): BracketPart[] {
+  const out: BracketPart[] = [];
+  const re = /\[([^\[\]\n]*)\]/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const inner = m[1];
+    const head = new RegExp(`^([^:?=：]*)(?::(${TYPE_RE}))?`).exec(inner)!;
+    const name = head[1];
+    const nameFrom = m.index + 1;
+    const trimmed = name.trim();
+    const assetCategory = assetCategoryNames.has(trimmed);
+    out.push({
+      from: m.index,
+      to: m.index + m[0].length,
+      name,
+      nameFrom,
+      nameTo: nameFrom + name.length,
+      ...(head[2] && { type: head[2], typeFrom: nameFrom + name.length + 1, typeTo: nameFrom + name.length + 1 + head[2].length }),
+      rest: inner.slice(head[0].length),
+      title: (assetCategory && placeTitles({ category: trimmed, folder: '' })[0]) || name,
+      sources: paramSources.get(trimmed) ?? [],
+      assetCategory,
+    });
+  }
+  return out;
+}
+// 點了標籤的名稱或類型：可以換成哪些（insert 只換那一段）
+export const paramNameChoices = () => [...paramSources].map(([name, from]) => ({ label: name, detail: from.join('、'), insert: name }));
+export const paramTypeChoices = () => PARAM_TYPES.map((t) => ({ label: t.name, detail: t.desc, insert: t.name }));
+
 export function bracketSuggest(value: string, caret: number) {
   const open = value.lastIndexOf('[', caret - 1);
   if (open < 0 || value.slice(open, caret).includes(']')) return null;
   const typing = value.slice(open + 1, caret);
-  if (/[\s:=?]/.test(typing)) return null; // 已經在打類型或預設值了
+  // 打到 [名字: 之後：列出類型
+  const typed = /^[^\s:=?：]+:([a-z]*)$/.exec(typing);
+  if (typed) {
+    const start = caret - typed[1].length;
+    const end = start + (/^[a-z]*/.exec(value.slice(start))?.[0].length ?? 0);
+    const items = PARAM_TYPES.filter((t) => t.name.startsWith(typed[1])).map((t) => ({ label: t.name, detail: t.desc, insert: t.name }));
+    return { items, from: start, to: end };
+  }
+  if (/[\s:=?]/.test(typing)) return null; // 已經在打預設值或說明了
   const to = value[caret] === ']' ? caret + 1 : caret;
   const items = [...paramSources]
     .filter(([name]) => name.includes(typing))

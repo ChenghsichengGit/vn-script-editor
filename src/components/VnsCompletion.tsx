@@ -3,13 +3,15 @@
 //   候選項目由 scriptLanguage.ts 的 completionsAt 算（跟舊的 Monaco 編輯器同一套）
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Editor, Extension } from '@tiptap/core';
-import { EditorState, Plugin, PluginKey, Transaction } from '@tiptap/pm/state';
+import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { completionsAt, ScriptCompletion } from '../scriptLanguage';
 
 // from～to：要被換掉的字（文件裡的位置）；index：反白的那一項
-export type CompletionState = { open: boolean; items: ScriptCompletion[]; index: number; from: number; to: number };
-type Meta = { type: 'open' } | { type: 'close' } | { type: 'move'; index: number } | { type: 'accept'; retrigger: boolean };
+// replace：換掉已經寫好的參數（不補空白、選完不再跳下一個）
+export type CompletionState = { open: boolean; items: ScriptCompletion[]; index: number; from: number; to: number; replace?: boolean };
+type Meta = { type: 'open' } | { type: 'close' } | { type: 'move'; index: number } | { type: 'accept'; retrigger: boolean } | { type: 'replace'; from: number; to: number };
 
 const CLOSED: CompletionState = { open: false, items: [], index: 0, from: 0, to: 0 };
 export const completionKey = new PluginKey<CompletionState>('vnsCompletion');
@@ -39,6 +41,16 @@ function compute(state: EditorState, prev?: CompletionState): CompletionState {
   return { open: true, items: list, index: Math.max(keep, 0), from: ctx.start + from, to: ctx.caret };
 }
 
+// 換掉一個已經寫好的參數（點了資源標籤）：列出這個位置所有可以選的，反白目前的那一個
+function computeReplace(state: EditorState, from: number, to: number): CompletionState {
+  const $from = state.doc.resolve(from);
+  if ($from.parent.type.name !== 'vnsCommand') return CLOSED;
+  const current = state.doc.textBetween(from, to);
+  const { items } = completionsAt($from.parent.textContent.slice(0, $from.parentOffset));
+  if (!items.length) return CLOSED;
+  return { open: true, items, index: Math.max(items.findIndex((c) => c.label === current), 0), from, to, replace: true };
+}
+
 // 這一筆是打字造成的（有插入文字，不是貼上、拖放、外部重新載入）
 function typed(tr: Transaction) {
   const root: Transaction = tr.getMeta('appendedTransaction') ?? tr;
@@ -53,8 +65,10 @@ export function acceptCompletion(editor: Editor, index?: number) {
   const c = getCompletion(editor.state);
   const item = c?.open ? c.items[index ?? c.index] : undefined;
   if (!c || !item) return false;
-  const tr = editor.state.tr.insertText(item.insertText, c.from, c.to).scrollIntoView();
-  editor.view.dispatch(tr.setMeta(completionKey, { type: 'accept', retrigger: item.retrigger } satisfies Meta));
+  const text = c.replace ? item.label : item.insertText;
+  const tr = editor.state.tr.insertText(text, c.from, c.to).scrollIntoView();
+  if (c.replace) tr.setSelection(TextSelection.create(tr.doc, c.from + text.length));
+  editor.view.dispatch(tr.setMeta(completionKey, { type: 'accept', retrigger: !c.replace && item.retrigger } satisfies Meta));
   return true;
 }
 
@@ -62,6 +76,15 @@ export const selectCompletion = (editor: Editor, index: number) =>
   editor.view.dispatch(editor.state.tr.setMeta(completionKey, { type: 'move', index } satisfies Meta));
 
 const send = (editor: Editor, meta: Meta) => (editor.view.dispatch(editor.state.tr.setMeta(completionKey, meta)), true);
+
+// 打開清單、選好的換掉 from～to（資源標籤點一下）；游標先放在 from
+let replaceAnchor: HTMLElement | null = null; // 被點的標籤（清單放在它下面）
+export function openReplaceCompletion(view: EditorView, from: number, to: number, anchor: HTMLElement) {
+  replaceAnchor = anchor;
+  view.focus(); // 先拿到焦點（拿焦點時會重設游標，清單會被關掉）
+  const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, from));
+  view.dispatch(tr.setMeta(completionKey, { type: 'replace', from, to } satisfies Meta));
+}
 
 export const VnsCompletion = Extension.create({
   name: 'vnsCompletion',
@@ -94,6 +117,7 @@ export const VnsCompletion = Extension.create({
             const meta = tr.getMeta(completionKey) as Meta | undefined;
             if (meta?.type === 'close') return CLOSED;
             if (meta?.type === 'open') return compute(state);
+            if (meta?.type === 'replace') return computeReplace(state, meta.from, meta.to);
             if (meta?.type === 'accept') return meta.retrigger ? compute(state) : CLOSED;
             if (meta?.type === 'move') return old.open ? { ...old, index: Math.min(Math.max(meta.index, 0), old.items.length - 1) } : old;
             if (tr.docChanged && typed(tr)) return compute(state, old);
@@ -134,7 +158,8 @@ export function VnsCompletionPopup({ editor }: { editor: Editor | null }) {
   // 每次重畫都量一次：放不下就往上翻、左右夾在視窗裡
   useLayoutEffect(() => {
     if (!open || !editor || !ref.current) return setPos(null);
-    const at = editor.view.coordsAtPos(c!.to);
+    // 換標籤時原文藏起來量不到位置，改用標籤本身
+    const at = c!.replace && replaceAnchor?.isConnected ? replaceAnchor.getBoundingClientRect() : editor.view.coordsAtPos(c!.to);
     const box = ref.current.getBoundingClientRect();
     const below = at.bottom + 2;
     const top = below + box.height > window.innerHeight && at.top - box.height - 2 >= 0 ? at.top - box.height - 2 : below;
@@ -156,7 +181,8 @@ export function VnsCompletionPopup({ editor }: { editor: Editor | null }) {
             onMouseEnter={() => i !== c.index && selectCompletion(editor, i)}
             onMouseDown={(e) => (e.preventDefault(), acceptCompletion(editor, i))}
           >
-            <span className={`vns-complete-label ${item.kind}`}>{item.label}</span>
+            <span className={`vns-complete-label ${item.kind}`}>{item.display ?? item.label}</span>
+            {item.sub && <span className="vns-complete-sub">{item.sub}</span>}
             {item.detail && <span className="vns-complete-detail">{item.detail}</span>}
           </div>
         ))}

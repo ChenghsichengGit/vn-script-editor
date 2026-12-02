@@ -80,7 +80,7 @@ export default function AssetImportDialog({ place, items, existing, onConfirm, o
               />
               <span className="asset-import-ext">{exts[i]}</span>
               <span className="asset-import-name" title="指令裡用的名稱">
-                → {stems[i].trim() ? assetName(place.folder, names[i]) : ''}
+                → {stems[i].trim() ? assetName(place.category, place.folder, names[i]) : ''}
               </span>
               {problems[i] && <span className="asset-import-problem"><Icon icon="warning" /> {problems[i]}</span>}
             </div>
