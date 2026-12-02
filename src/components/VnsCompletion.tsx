@@ -7,7 +7,7 @@ import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from '@tip
 import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep } from '@tiptap/pm/transform';
-import { completionsAt, markCompletions, ScriptCompletion } from '../scriptLanguage';
+import { completionsAt, markCompletions, markSectionOf, pickMarkSection, ScriptCompletion } from '../scriptLanguage';
 
 // from～to：要被換掉的字（文件裡的位置）；index：反白的那一項
 // replace：換掉已經寫好的參數（不補空白、選完不再跳下一個）
@@ -52,7 +52,7 @@ function computeReplace(state: EditorState, from: number, to: number): Completio
   const current = state.doc.textBetween(from, to);
   const mark = current.startsWith('\\');
   if (mark ? !COMPLETE_BLOCKS.has($from.parent.type.name) : $from.parent.type.name !== 'vnsCommand') return CLOSED;
-  const items = mark ? markCompletions(true) : completionsAt(textBefore($from.parent, $from.parentOffset)).items;
+  const items = mark ? markCompletions(true, markSectionOf(current)) :completionsAt(textBefore($from.parent, $from.parentOffset)).items;
   if (!items.length) return CLOSED;
   return { open: true, items, index: Math.max(items.findIndex((c) => (mark ? c.insertText : c.label) === current), 0), from, to, replace: true };
 }
@@ -71,6 +71,7 @@ export function acceptCompletion(editor: Editor, index?: number) {
   const c = getCompletion(editor.state);
   const item = c?.open ? c.items[index ?? c.index] : undefined;
   if (!c || !item) return false;
+  if (item.pick) pickMarkSection(item.pick); // 選了分類：重新打開時列出那一類的名稱
   const text = c.replace && item.kind !== 'mark' ? item.label : item.insertText; // \名稱\ 的 insertText 本來就含 \
   const tr = editor.state.tr.insertText(text, c.from, c.to).scrollIntoView();
   if (c.replace) tr.setSelection(TextSelection.create(tr.doc, c.from + text.length));
@@ -187,6 +188,7 @@ export function VnsCompletionPopup({ editor }: { editor: Editor | null }) {
             onMouseEnter={() => i !== c.index && selectCompletion(editor, i)}
             onMouseDown={(e) => (e.preventDefault(), acceptCompletion(editor, i))}
           >
+            {item.kind === 'category' && <span className={`vns-complete-dot vns-card-chip vns-chip-${item.color ?? 'none'}`} />}
             <span className={`vns-complete-label ${item.kind}`}>{item.display ?? item.label}</span>
             {item.sub && <span className="vns-complete-sub">{item.sub}</span>}
             {item.detail && <span className="vns-complete-detail">{item.detail}</span>}

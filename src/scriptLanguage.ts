@@ -646,8 +646,13 @@ const usageNote = (u: Usage) => {
   return note ? `${u.format}：${note}` : u.format;
 };
 
+// 打 \ 先選的分類：key = 那個 \ 之前（含）的文字，游標還在同一個 \ 後面才算數
+type MarkPick = { section: CardSectionId; key: string };
+let markPick: MarkPick | null = null;
+export const pickMarkSection = (pick: MarkPick) => void (markPick = pick);
+
 export type ScriptCompletion = {
-  kind: 'command' | 'value' | 'mark'; // mark：\名稱\ 的名稱（換掉方塊時用 insertText，不用 label）
+  kind: 'command' | 'value' | 'mark' | 'category'; // mark：\名稱\ 的名稱（換掉方塊時用 insertText，不用 label）；category：\ 後面先選的分類
   label: string;
   detail: string;
   documentation?: string;
@@ -656,10 +661,30 @@ export type ScriptCompletion = {
   filterText?: string;
   display?: string; // 清單上顯示的字（沒有 = label）
   sub?: string; // display 旁邊的小字
+  color?: string; // 分類：區塊圖示的顏色
+  pick?: MarkPick; // 分類：選了之後列出這個分類的名稱
 };
-// \名稱\ 可以選的名稱；wrapped = 換掉整個方塊（插入的字含前後的 \）
-export const markCompletions = (wrapped: boolean) =>
-  [...cardRefs].map(([name, r]): ScriptCompletion => ({ kind: 'mark', label: name, detail: r.where, insertText: wrapped ? `\\${name}\\` : `${name}\\`, retrigger: false }));
+// \名稱\ 可以選的名稱；wrapped = 換掉整個方塊（插入的字含前後的 \）；section = 只列這個分類的
+export const markCompletions = (wrapped: boolean, section?: CardSectionId) =>
+  [...cardRefs]
+    .filter(([, r]) => !section || r.section === section)
+    .map(([name, r]): ScriptCompletion => ({ kind: 'mark', label: name, detail: r.where, insertText: wrapped ? `\\${name}\\` : `${name}\\`, retrigger: false }));
+// 方塊 \名稱\ 是哪個分類的（點方塊換名稱時只列同一類）
+export const markSectionOf = (wrapped: string) => cardRefs.get(wrapped.slice(1, -1))?.section;
+// 只打了 \：先列有名稱的分類
+function markSections(key: string): ScriptCompletion[] {
+  const count = new Map<CardSectionId, number>();
+  for (const r of cardRefs.values()) count.set(r.section, (count.get(r.section) ?? 0) + 1);
+  return [...count].map(([section, n]) => ({
+    kind: 'category',
+    label: sectionMeta(section).title,
+    detail: `${n} 個`,
+    insertText: '',
+    retrigger: true,
+    color: sectionDef(section)?.color,
+    pick: { section, key },
+  }));
+}
 
 // mark：正在打 \名稱（不是指令）
 export function completionsAt(before: string): { from: number; items: ScriptCompletion[]; mark?: boolean } {
@@ -668,7 +693,13 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
   const line = HEADING.test(before) ? null : parseLine(before);
   if (!line) {
     const m = openMark(before);
-    return m < 0 ? none : { from: m + 1, items: markCompletions(false), mark: true };
+    if (m < 0) return (markPick = null), none;
+    // 選過分類就只列那一類；沒選分類又還沒打字先列分類；直接打字就在全部名稱裡找
+    const key = before.slice(0, m + 1);
+    const section = markPick?.key === key ? markPick.section : undefined;
+    if (!section) markPick = null;
+    const items = section || before.length > m + 1 ? markCompletions(false, section) : markSections(key);
+    return { from: m + 1, items, mark: true };
   }
   if (line.rest === '') {
     const items = commands.map((c): ScriptCompletion => {
@@ -768,6 +799,7 @@ function refresh(model: monaco.editor.ITextModel) {
 
 let registered = false;
 
+const PICK_SECTION_CMD = 'vns.pickMarkSection';
 export function registerScriptLanguage() {
   if (registered) return;
   registered = true;
@@ -799,6 +831,11 @@ export function registerScriptLanguage() {
     }));
     monaco.editor.defineTheme(name, { base, inherit: true, rules, colors: {} });
   }
+  // 選了 \ 後面的分類：記住分類，再打開清單列出那一類的名稱
+  monaco.editor.registerCommand(PICK_SECTION_CMD, (_accessor, pick: MarkPick) => {
+    pickMarkSection(pick);
+    monaco.editor.getEditors().find((e) => e.hasTextFocus())?.trigger('vns', 'editor.action.triggerSuggest', {});
+  });
   monaco.languages.registerCompletionItemProvider(LANGUAGE_ID, {
     triggerCharacters: ['#', ' ', '\\'],
     provideCompletionItems(model, position) {
@@ -808,23 +845,28 @@ export function registerScriptLanguage() {
       // 點了 \名稱\ 方塊：游標在方塊前面，選了就換掉整個方塊
       const wrap = replaceMarkNext ? /^\\[^\\]+\\/.exec(after) : null;
       replaceMarkNext = false;
-      const { from, items, mark } = wrap ? { from: before.length, items: markCompletions(true), mark: true } : completionsAt(before);
+      const { from, items, mark } = wrap ? { from: before.length, items: markCompletions(true, markSectionOf(wrap[0])), mark: true } : completionsAt(before);
       const insert = new monaco.Range(position.lineNumber, from + 1, position.lineNumber, position.column);
       // 游標後面還接著字（例如點了資源標籤，游標在名稱前面）：選了就換掉整個字，不補空白、不再跳下一個
       //   \名稱\：換到後面那個 \ 為止
       const rest = wrap ? wrap[0].length : mark ? (/^[^\\\s]*\\/.exec(after)?.[0].length ?? 0) : /^[^\s]*/.exec(after)![0].length;
       const range = { insert, replace: insert.setEndPosition(position.lineNumber, position.column + rest) };
-      const { Keyword, Value, Reference } = monaco.languages.CompletionItemKind;
+      const { Keyword, Value, Reference, Folder } = monaco.languages.CompletionItemKind;
       return {
-        suggestions: items.map(({ display, sub, ...c }, i) => ({
+        incomplete: !!mark, // \ 後面打字要重算（分類清單 → 全部名稱）
+        suggestions: items.map(({ display, sub, color: _color, pick, ...c }, i) => ({
           ...c,
           ...(rest > 0 && c.kind !== 'mark' && { insertText: c.label }),
           // 資源顯示「立繪_桃花_一般」，旁邊小字是寫入的名稱，最右邊是路徑；寫進去的是 insertText
           label: display ? { label: display, detail: sub && ` ${sub}`, description: c.detail } : c.label,
           ...(display && { detail: undefined }),
           filterText: c.filterText ?? c.label,
-          kind: c.kind === 'command' ? Keyword : c.kind === 'mark' ? Reference : Value,
-          command: c.retrigger && rest === 0 ? { id: 'editor.action.triggerSuggest', title: '' } : undefined,
+          kind: c.kind === 'command' ? Keyword : c.kind === 'mark' ? Reference : c.kind === 'category' ? Folder : Value,
+          command: pick
+            ? { id: PICK_SECTION_CMD, title: '', arguments: [pick] }
+            : c.retrigger && rest === 0
+              ? { id: 'editor.action.triggerSuggest', title: '' }
+              : undefined,
           range,
           sortText: String(i).padStart(4, '0'), // 照欄位裡寫的順序排，不要被改成字母順序
         })),
