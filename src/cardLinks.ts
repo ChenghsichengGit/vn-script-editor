@@ -27,6 +27,7 @@ export function resolveCardLink(name: string): { section: CardSectionId; id: str
 // 點連結時打開那張卡（App 設定成放大檢視）
 let opener: (section: CardSectionId, id: string) => void = () => undefined;
 export const setLinkOpener = (f: typeof opener) => void (opener = f);
+export const openCardById = (section: CardSectionId, id: string) => opener(section, id);
 export function openLinkedCard(name: string) {
   const hit = resolveCardLink(name);
   if (hit) opener(hit.section, hit.id);

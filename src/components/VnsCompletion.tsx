@@ -5,8 +5,9 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Editor, Extension } from '@tiptap/core';
 import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep } from '@tiptap/pm/transform';
-import { completionsAt, ScriptCompletion } from '../scriptLanguage';
+import { completionsAt, markCompletions, ScriptCompletion } from '../scriptLanguage';
 
 // from～to：要被換掉的字（文件裡的位置）；index：反白的那一項
 // replace：換掉已經寫好的參數（不補空白、選完不再跳下一個）
@@ -23,11 +24,15 @@ export function filterCompletions(items: ScriptCompletion[], typed: string) {
   return out.every((c) => c.label.toLowerCase() === t) ? [] : out;
 }
 
-// 游標所在的指令區塊：游標前的文字、區塊內容的起點
+// 會跳清單的區塊：指令（指令、參數），一般文字和標題（\名稱\）
+const COMPLETE_BLOCKS = new Set(['vnsCommand', 'paragraph', 'heading']);
+const textBefore = (node: PMNode, offset: number) => node.textBetween(0, offset, undefined, '￼'); // 標音算一個字
+
+// 游標所在的區塊：游標前的文字、區塊內容的起點
 function caretContext(state: EditorState) {
   const { empty, $head } = state.selection;
-  if (!empty || $head.parent.type.name !== 'vnsCommand') return null;
-  return { before: $head.parent.textContent.slice(0, $head.parentOffset), start: $head.start(), caret: $head.pos };
+  if (!empty || !COMPLETE_BLOCKS.has($head.parent.type.name)) return null;
+  return { before: textBefore($head.parent, $head.parentOffset), start: $head.start(), caret: $head.pos };
 }
 
 // 依游標位置重算；prev 有給就盡量留住原本反白的那一項
@@ -41,14 +46,15 @@ function compute(state: EditorState, prev?: CompletionState): CompletionState {
   return { open: true, items: list, index: Math.max(keep, 0), from: ctx.start + from, to: ctx.caret };
 }
 
-// 換掉一個已經寫好的參數（點了資源標籤）：列出這個位置所有可以選的，反白目前的那一個
+// 換掉一個已經寫好的參數或 \名稱\（點了標籤）：列出這個位置所有可以選的，反白目前的那一個
 function computeReplace(state: EditorState, from: number, to: number): CompletionState {
   const $from = state.doc.resolve(from);
-  if ($from.parent.type.name !== 'vnsCommand') return CLOSED;
   const current = state.doc.textBetween(from, to);
-  const { items } = completionsAt($from.parent.textContent.slice(0, $from.parentOffset));
+  const mark = current.startsWith('\\');
+  if (mark ? !COMPLETE_BLOCKS.has($from.parent.type.name) : $from.parent.type.name !== 'vnsCommand') return CLOSED;
+  const items = mark ? markCompletions(true) : completionsAt(textBefore($from.parent, $from.parentOffset)).items;
   if (!items.length) return CLOSED;
-  return { open: true, items, index: Math.max(items.findIndex((c) => c.label === current), 0), from, to, replace: true };
+  return { open: true, items, index: Math.max(items.findIndex((c) => (mark ? c.insertText : c.label) === current), 0), from, to, replace: true };
 }
 
 // 這一筆是打字造成的（有插入文字，不是貼上、拖放、外部重新載入）
@@ -65,7 +71,7 @@ export function acceptCompletion(editor: Editor, index?: number) {
   const c = getCompletion(editor.state);
   const item = c?.open ? c.items[index ?? c.index] : undefined;
   if (!c || !item) return false;
-  const text = c.replace ? item.label : item.insertText;
+  const text = c.replace && item.kind !== 'mark' ? item.label : item.insertText; // \名稱\ 的 insertText 本來就含 \
   const tr = editor.state.tr.insertText(text, c.from, c.to).scrollIntoView();
   if (c.replace) tr.setSelection(TextSelection.create(tr.doc, c.from + text.length));
   editor.view.dispatch(tr.setMeta(completionKey, { type: 'accept', retrigger: !c.replace && item.retrigger } satisfies Meta));

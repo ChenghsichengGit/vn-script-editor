@@ -1,18 +1,22 @@
-// 劇本裡的資源參數（例如 #切換立繪 桃花 左 立繪_momoka_normal）：顯示成淺藍底、帶縮圖的小標籤「立繪_桃花_一般」
+// 劇本裡的方塊（Notion 式編輯器）：
+//   資源參數（例如 #切換立繪 桃花 左 立繪_momoka_normal）：淺藍底、帶縮圖的小標籤「立繪_桃花_一般」
+//   設定卡：指令參數是卡片名稱或欄位內容、一般文字裡的 \名稱\ → 區塊顏色的標籤（\ 藏起來）
 //   標籤是一整塊：游標左右移動直接跳過、Backspace／Delete 整個刪掉、選取時一起反白
-//   點一下：打開清單換別的資源；雙擊：變回原文修改（游標離開就變回標籤）；Ctrl＋點：開啟資源詳情
-//   文件裡存的還是寫入的名稱
+//   點一下：打開清單換別的；雙擊：變回原文修改（游標離開就變回標籤）；Ctrl＋點：開啟詳情
+//   文件裡存的還是原文
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
-import { assetArgs, chipTip, displayNameFixes, onScriptDataChange } from '../scriptLanguage';
-import { Asset, assetScriptTitle, openAsset } from '../assets';
+import { ScriptChip, chipClass, displayNameFixes, onScriptDataChange, scriptChips } from '../scriptLanguage';
 import { imageSrc } from '../images';
 import { getCompletion, openReplaceCompletion } from './VnsCompletion';
 import { liveSelection } from './ParamLineInput';
 
-type Chip = { from: number; to: number; asset: Asset };
+type Chip = { from: number; to: number; chip: ScriptChip };
+const CHIP_BLOCKS = new Set(['vnsCommand', 'paragraph', 'heading']); // 註解不算
+// 區塊的文字：標音（一個節點）算一個字，位置才對得上
+export const blockText = (node: PMNode) => node.textBetween(0, node.content.size, undefined, '￼');
 // openAt：雙擊打開、正在顯示原文的那一個（標籤的起點；null = 沒有）
 type ChipState = { chips: Chip[]; set: DecorationSet; openAt: number | null; sig: string };
 type Meta = { openAt: number | null } | 'refresh' | 'fix';
@@ -22,8 +26,8 @@ const key = new PluginKey<ChipState>('vnsAssetChips');
 function findChips(doc: PMNode): Chip[] {
   const out: Chip[] = [];
   doc.forEach((node, offset) => {
-    if (node.type.name !== 'vnsCommand') return;
-    for (const a of assetArgs(node.textContent)) out.push({ from: offset + 1 + a.start, to: offset + 1 + a.end, asset: a.asset });
+    if (!CHIP_BLOCKS.has(node.type.name)) return;
+    for (const c of scriptChips(blockText(node))) out.push({ from: offset + 1 + c.start, to: offset + 1 + c.end, chip: c });
   });
   return out;
 }
@@ -35,19 +39,19 @@ const covered = (c: Chip, from: number, to: number) => from < to && from <= c.fr
 function chipWidget(chip: Chip, selected: boolean) {
   return (view: EditorView) => {
     const el = document.createElement('span');
-    el.className = `vns-asset-chip${selected ? ' selected' : ''}`;
+    el.className = `vns-asset-chip${chipClass(chip.chip)}${selected ? ' selected' : ''}`;
     el.contentEditable = 'false';
-    el.title = chipTip(chip.asset);
-    if (chip.asset.image) {
+    el.title = chip.chip.tip;
+    if (chip.chip.image) {
       const img = document.createElement('img');
-      img.src = imageSrc(chip.asset.path);
+      img.src = imageSrc(chip.chip.image);
       img.alt = '';
       img.draggable = false;
       img.onerror = () => img.remove();
       el.appendChild(img);
     }
     const label = document.createElement('span');
-    label.textContent = assetScriptTitle(chip.asset);
+    label.textContent = chip.chip.label;
     el.appendChild(label);
     // 位置要現找（文件改過，建立標籤時的位置可能已經不對）
     const current = () => {
@@ -62,7 +66,7 @@ function chipWidget(chip: Chip, selected: boolean) {
       e.preventDefault();
       if (e.button !== 0 || !view.editable) return;
       const c = current() ?? chip;
-      if (e.ctrlKey || e.metaKey) return void openAsset(c.asset.path);
+      if (e.ctrlKey || e.metaKey) return void c.chip.open();
       if (e.detail >= 2) {
         // 雙擊：變回原文，游標放在名稱後面
         view.focus();
@@ -82,7 +86,7 @@ function build(state: EditorState, chips: Chip[], openAt: number | null): ChipSt
   const sig: string[] = [];
   for (const c of chips) {
     if (c === open) {
-      decos.push(Decoration.inline(c.from, c.to, { class: 'vns-asset-open', title: chipTip(c.asset) }));
+      decos.push(Decoration.inline(c.from, c.to, { class: 'vns-asset-open', title: c.chip.tip }));
       sig.push('o');
       continue;
     }
@@ -94,7 +98,7 @@ function build(state: EditorState, chips: Chip[], openAt: number | null): ChipSt
         side: 1, // 畫在游標右邊：游標在標籤前面時，畫面上也在標籤前面
         ignoreSelection: true,
         stopEvent: (e) => e.type.startsWith('mouse') || e.type === 'click' || e.type === 'dblclick', // 滑鼠交給標籤自己處理，編輯器不要再移游標
-        key: `a${c.asset.path}\u0000${assetScriptTitle(c.asset)}\u0000${c.asset.image}\u0000${c.from}\u0000${selected}`,
+        key: `${c.chip.key}\u0000${c.from}\u0000${selected}`,
       }),
     );
   }

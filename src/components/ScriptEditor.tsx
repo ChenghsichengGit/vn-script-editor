@@ -2,7 +2,7 @@ import { useLatest } from '../hooks';
 import { useEffect, useRef, useState } from 'react';
 import Editor, { OnMount } from '@monaco-editor/react';
 import { DEFAULT_FONT_FAMILY, getSettings, textPx, updateSettings, useSettings } from '../settings';
-import { LANGUAGE_ID, assetLabelsIn, fixDisplayNamesIn, registerScriptLanguage, scriptHeadings } from '../scriptLanguage';
+import { LANGUAGE_ID, scriptChipsIn, fixDisplayNamesIn, registerScriptLanguage, scriptHeadings } from '../scriptLanguage';
 import { BubbleState, addScriptActions, attachPreview, promptScriptRuby, setHeadingLines, trackSelectionBubble } from '../scriptPreview';
 import type monacoApi from '../monaco';
 import Outline, { Heading } from './Outline';
@@ -102,7 +102,7 @@ export default function ScriptEditor(props: Props) {
               attachPreview(editor);
               addScriptActions(editor);
               fixDisplayNamesIn(editor);
-              assetLabelsIn(editor);
+              scriptChipsIn(editor);
               trackSelectionBubble(editor, () => mainRef.current, setBubble);
             }
             editor.addCommand(monaco.KeyMod.chord(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, monaco.KeyCode.KeyS), () =>

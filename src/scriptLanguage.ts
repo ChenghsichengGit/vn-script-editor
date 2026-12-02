@@ -1,8 +1,9 @@
 // 劇本（.vns）的語言功能：指令上色、打指令時自動補齊、選參數、行尾的參數提示色塊、參數類型錯誤的紅色波浪線
 import monaco from './monaco';
 import { Card, CardSectionId, Schemas } from './model';
-import { sectionMeta } from './sections';
+import { COMMANDS_ID, sectionDef, sectionMeta } from './sections';
 import { rubyProblems } from './ruby';
+import { openCardById } from './cardLinks';
 import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset, openAsset, placeTitles } from './assets';
 
 export const LANGUAGE_ID = 'vns';
@@ -33,9 +34,12 @@ interface Usage {
 }
 
 type Command = { name: string; usages: Usage[]; description: string }; // name 含 #，例如 #name
-type ParamValue = { value: string; source: string; title?: string; filter?: string }; // title：資源給人看的名稱（立繪_桃花_一般）
+// 設定卡：方塊點了要開哪張卡、畫什麼顏色（區塊圖示的顏色）；where = 「角色／桃花」，滑鼠提示用
+type CardRef = { section: CardSectionId; id: string; color?: string; where: string };
+type ParamValue = { value: string; source: string; title?: string; filter?: string; card?: CardRef }; // title：資源給人看的名稱（立繪_桃花_一般）；card：值是設定卡的名稱或欄位
 
 let commands: Command[] = [];
+let cardRefs = new Map<string, CardRef>(); // 劇本裡可以寫成 \名稱\ 的名字 → 哪張卡
 let paramValues = new Map<string, ParamValue[]>(); // 參數名稱 → 可選的值
 let paramSources = new Map<string, string[]>(); // 參數名稱 → 在欄位設定裡是哪個區塊的哪個欄位（例如「角色的名稱」）
 let assetCategoryNames = new Set<string>(); // 資源類別（也是參數名稱）
@@ -144,11 +148,17 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
   paramValues = new Map();
   paramSources = new Map();
   const addSource = (param: string, text: string) => paramSources.set(param, [...(paramSources.get(param) ?? []), text]);
-  const collect = (param: string, section: CardSectionId, valueOf: (card: Card) => string) => {
+  const refOf = (section: CardSectionId, card: Card, field?: string): CardRef => ({
+    section,
+    id: card.id,
+    color: sectionDef(section)?.color,
+    where: `${sectionMeta(section).title}／${card.name.trim()}${field ? `的「${field}」` : ''}`,
+  });
+  const collect = (param: string, section: CardSectionId, valueOf: (card: Card) => string, field?: string) => {
     const list = paramValues.get(param) ?? [];
     for (const card of cards[section] ?? []) {
       const value = valueOf(card);
-      if (value && !list.some((v) => v.value === value)) list.push({ value, source: `${sectionMeta(section).title}／${card.name}` });
+      if (value && !list.some((v) => v.value === value)) list.push({ value, source: `${sectionMeta(section).title}／${card.name}`, card: refOf(section, card, field) });
     }
     paramValues.set(param, list);
   };
@@ -156,8 +166,15 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     const { nameParam, fields } = schemas[section];
     const title = sectionMeta(section).title;
     if (nameParam) collect(nameParam, section, (card) => card.name.trim()), addSource(nameParam, `${title}的名稱`);
-    for (const field of fields) if (field.param) collect(field.param, section, (card) => fieldOf(card, field.key)), addSource(field.param, `${title}的「${field.key}」`);
+    for (const field of fields) if (field.param) collect(field.param, section, (card) => fieldOf(card, field.key), field.key), addSource(field.param, `${title}的「${field.key}」`);
   }
+  // \名稱\：所有設定卡的名稱，加上設成指令參數的欄位內容（只有一行的）；同名的以先找到的為準
+  cardRefs = new Map();
+  const addRef = (name: string, ref: CardRef) => void (name && !/[\\\r\n]/.test(name) && !cardRefs.has(name) && cardRefs.set(name, ref));
+  const settingSections = (Object.keys(cards) as CardSectionId[]).filter((s) => s !== COMMANDS_ID);
+  for (const s of settingSections) for (const card of cards[s] ?? []) addRef(card.name.trim(), refOf(s, card));
+  for (const s of settingSections)
+    for (const field of schemas[s]?.fields ?? []) if (field.param) for (const card of cards[s] ?? []) addRef(fieldOf(card, field.key), refOf(s, card, field.key));
   // 資源：類別名稱就是參數名稱（資源/立繪 → [立繪]）
   for (const category of assets.categories) {
     const list = paramValues.get(category.name) ?? [];
@@ -292,28 +309,103 @@ export function checkScript(lines: string[]): ScriptProblem[] {
   return problems;
 }
 
-// 這一行裡哪些參數是資源（參數名稱是資源類別、值是那個類別裡的資源）：start/end 是第幾個字（0 起算，end 不含）
-export function assetArgs(raw: string): { start: number; end: number; asset: Asset }[] {
-  if (HEADING.test(raw)) return [];
-  const text = codeOf(raw);
-  const line = parseLine(text);
-  const cmd = line && findCommand(line.name);
-  if (!line || !cmd) return [];
+// 劇本裡畫成方塊的字（兩種劇本編輯器共用）：start/end 是第幾個字（0 起算，end 不含）
+//   asset：資源參數，顯示「立繪_桃花_一般」＋縮圖
+//   card：參數是設定卡的名稱或欄位內容、或寫成 \名稱\（mark）；用區塊圖示的顏色，\ 藏起來
+export type ScriptChip = {
+  kind: 'asset' | 'card';
+  start: number;
+  end: number;
+  label: string;
+  image?: string; // 縮圖（資源的路徑）
+  color?: string; // 區塊顏色名稱（沒有 = 灰色）
+  tip: string;
+  key: string; // 內容一樣就不用重畫
+  mark: boolean; // \名稱\
+  open: () => void; // Ctrl＋左鍵
+};
+const CHIP_HINT = 'Ctrl＋左鍵：開啟詳情　點一下：換別的　雙擊：改原文';
+const assetChip = (start: number, end: number, a: Asset): ScriptChip => ({
+  kind: 'asset',
+  start,
+  end,
+  label: assetScriptTitle(a),
+  image: a.image ? a.path : undefined,
+  tip: `${a.name}\n${CHIP_HINT}`,
+  key: `a${a.path}\u0000${assetScriptTitle(a)}\u0000${a.image}`,
+  mark: false,
+  open: () => openAsset(a.path),
+});
+const cardChip = (start: number, end: number, label: string, r: CardRef, mark: boolean): ScriptChip => ({
+  kind: 'card',
+  start,
+  end,
+  label,
+  color: r.color,
+  tip: `${r.where}\n${CHIP_HINT}`,
+  key: `c${label}\u0000${r.id}\u0000${r.color}\u0000${r.where}\u0000${mark}`,
+  mark,
+  open: () => openCardById(r.section, r.id),
+});
+
+// 指令行的參數：資源、設定卡的名稱／欄位內容
+function argChips(text: string, line: NonNullable<ReturnType<typeof parseLine>>): ScriptChip[] {
+  const cmd = findCommand(line.name);
+  if (!cmd) return [];
   const re = /\S+/g;
   re.lastIndex = line.indent + line.name.length;
   const parts: { word: string; start: number }[] = [];
   for (let m = re.exec(text); m; m = re.exec(text)) parts.push({ word: m[0], start: m.index });
-  const out: { start: number; end: number; asset: Asset }[] = [];
+  const out: ScriptChip[] = [];
   parts.forEach((part, i) => {
     const prev = parts.slice(0, i).map((p) => p.word);
+    const end = part.start + part.word.length;
     for (const u of matchUsages(cmd, prev)) {
       const p = u.params[i];
       if (p?.kind !== 'ref' || u.ownOptions.has(p.name)) continue;
       const asset = findAsset(p.name, part.word);
-      if (asset) return void out.push({ start: part.start, end: part.start + part.word.length, asset });
+      if (asset) return void out.push(assetChip(part.start, end, asset));
+      const card = paramValues.get(p.name)?.find((v) => v.value === part.word)?.card;
+      if (card) return void out.push(cardChip(part.start, end, part.word, card, false));
     }
   });
   return out;
+}
+
+// \名稱\：中間剛好是設定過的名稱才算，對不上的反斜線當一般文字
+function markChips(text: string): ScriptChip[] {
+  const out: ScriptChip[] = [];
+  for (let i = text.indexOf('\\'); i >= 0; ) {
+    const j = text.indexOf('\\', i + 1);
+    if (j < 0) break;
+    const name = text.slice(i + 1, j);
+    const ref = cardRefs.get(name);
+    if (!ref) {
+      i = j;
+      continue;
+    }
+    out.push(cardChip(i, j + 1, name, ref, true));
+    i = text.indexOf('\\', j + 1);
+  }
+  return out;
+}
+
+// 游標前面還沒寫完的 \名稱：回傳那個 \ 的位置（沒有 = -1；已經打了空白就不算）
+function openMark(before: string) {
+  let i = before.indexOf('\\');
+  while (i >= 0) {
+    const j = before.indexOf('\\', i + 1);
+    if (j < 0) return /\s/.test(before.slice(i + 1)) ? -1 : i;
+    i = cardRefs.has(before.slice(i + 1, j)) ? before.indexOf('\\', j + 1) : j;
+  }
+  return -1;
+}
+
+// 一行裡的方塊：指令行看參數，其他行（一般文字、標題）看 \名稱\；註解不算
+export function scriptChips(raw: string): ScriptChip[] {
+  const text = codeOf(raw);
+  const line = HEADING.test(text) ? null : parseLine(text);
+  return line ? argChips(text, line) : markChips(text);
 }
 
 // 一般劇本編輯器：資源參數打的是顯示名稱 → 打完（後面按了空白，或游標離開那一行）換成寫入的名稱
@@ -345,15 +437,18 @@ export function fixDisplayNamesIn(editor: monaco.editor.IStandaloneCodeEditor) {
   });
 }
 
-// 滑鼠移到資源標籤上的提示（兩種劇本編輯器共用）
-export const chipTip = (a: Asset) => `${a.name}\nCtrl＋左鍵：開啟詳情　點一下：換別的　雙擊：改原文`;
+// 方塊的 class：資源淺藍；設定卡用區塊顏色（vns-chip-green…，沒設顏色 = 灰）
+export const chipClass = (c: ScriptChip) => (c.kind === 'asset' ? '' : ` vns-card-chip vns-chip-${c.color ?? 'none'}`);
 
-// 一般劇本編輯器：資源參數畫成淺藍底的「立繪_桃花_一般」標籤（原文藏起來，檔案裡存的還是寫入的名稱）
+// 點了 \名稱\ 方塊：下一次打開的補齊清單要換掉整個方塊（一般劇本編輯器）
+let replaceMarkNext = false;
+
+// 一般劇本編輯器：方塊（資源參數、設定卡、\名稱\）——原文藏起來，畫成標籤，檔案裡存的還是原文
 //   標籤是一整塊：游標左右移動直接跳過、Backspace／Delete 整個刪掉、選取時一起反白
-//   點一下：打開清單換別的資源；雙擊：變回原文修改（游標離開就變回標籤）；Ctrl＋左鍵：開啟資源詳情
-export function assetLabelsIn(editor: monaco.editor.IStandaloneCodeEditor) {
+//   點一下：打開清單換別的；雙擊：變回原文修改（游標離開就變回標籤）；Ctrl＋左鍵：開啟詳情
+export function scriptChipsIn(editor: monaco.editor.IStandaloneCodeEditor) {
   const labels = editor.createDecorationsCollection();
-  type Arg = { range: monaco.Range; asset: Asset };
+  type Arg = { range: monaco.Range; chip: ScriptChip };
   let args: Arg[] = [];
   let open: { line: number; column: number } | null = null; // 雙擊打開、顯示原文的那一個（起點）
   const isOpen = (a: Arg) => !!open && open.line === a.range.startLineNumber && open.column === a.range.startColumn;
@@ -363,7 +458,7 @@ export function assetLabelsIn(editor: monaco.editor.IStandaloneCodeEditor) {
     args = [];
     if (!model || model.getLanguageId() !== LANGUAGE_ID) return;
     for (let n = 1; n <= model.getLineCount(); n++)
-      for (const a of assetArgs(model.getLineContent(n))) args.push({ range: new monaco.Range(n, a.start + 1, n, a.end + 1), asset: a.asset });
+      for (const c of scriptChips(model.getLineContent(n))) args.push({ range: new monaco.Range(n, c.start + 1, n, c.end + 1), chip: c });
   };
   const paint = () => {
     const sel = editor.getSelection();
@@ -373,16 +468,17 @@ export function assetLabelsIn(editor: monaco.editor.IStandaloneCodeEditor) {
       if (!o || !monaco.Range.areIntersectingOrTouching(o.range, sel)) open = null;
     }
     labels.set(
-      args.map(({ range, asset }): monaco.editor.IModelDeltaDecoration => {
-        const hoverMessage = { value: chipTip(asset).replace('\n', '\n\n') };
-        if (isOpen({ range, asset })) return { range, options: { inlineClassName: 'vns-asset-raw-open', hoverMessage } };
+      args.map((a): monaco.editor.IModelDeltaDecoration => {
+        const { range, chip } = a;
+        const hoverMessage = { value: chip.tip.replace('\n', '\n\n') };
+        if (isOpen(a)) return { range, options: { inlineClassName: 'vns-asset-raw-open', hoverMessage } };
         const selected = !!sel && !sel.isEmpty() && sel.containsRange(range);
         return {
           range,
           options: {
             inlineClassName: 'vns-asset-hidden',
             inlineClassNameAffectsLetterSpacing: true,
-            before: { content: assetScriptTitle(asset), inlineClassName: `vns-asset-label${selected ? ' selected' : ''}`, cursorStops: monaco.editor.InjectedTextCursorStops.None },
+            before: { content: chip.label, inlineClassName: `vns-asset-label${chipClass(chip)}${selected ? ' selected' : ''}`, cursorStops: monaco.editor.InjectedTextCursorStops.None },
             hoverMessage,
           },
         };
@@ -428,13 +524,17 @@ export function assetLabelsIn(editor: monaco.editor.IStandaloneCodeEditor) {
       if (e.event.ctrlKey || e.event.metaKey) {
         const before = keep;
         afterUp = () => before && editor.setSelection(before); // 游標留在原地
-        openAsset(hit.asset.path);
+        hit.chip.open();
       } else if (e.event.detail >= 2) {
         open = { line: hit.range.startLineNumber, column: hit.range.startColumn };
         afterUp = () => (editor.setPosition(hit.range.getEndPosition()), paint());
       } else {
         // 游標放在名稱前面打開清單，選了就換掉整個名稱
-        afterUp = () => (editor.setPosition(hit.range.getStartPosition()), editor.trigger('asset-label', 'editor.action.triggerSuggest', {}));
+        afterUp = () => {
+          replaceMarkNext = hit.chip.mark;
+          editor.setPosition(hit.range.getStartPosition());
+          editor.trigger('asset-label', 'editor.action.triggerSuggest', {});
+        };
       }
     }),
     editor.onMouseUp(() => {
@@ -547,7 +647,7 @@ const usageNote = (u: Usage) => {
 };
 
 export type ScriptCompletion = {
-  kind: 'command' | 'value';
+  kind: 'command' | 'value' | 'mark'; // mark：\名稱\ 的名稱（換掉方塊時用 insertText，不用 label）
   label: string;
   detail: string;
   documentation?: string;
@@ -557,11 +657,19 @@ export type ScriptCompletion = {
   display?: string; // 清單上顯示的字（沒有 = label）
   sub?: string; // display 旁邊的小字
 };
-export function completionsAt(before: string): { from: number; items: ScriptCompletion[] } {
+// \名稱\ 可以選的名稱；wrapped = 換掉整個方塊（插入的字含前後的 \）
+export const markCompletions = (wrapped: boolean) =>
+  [...cardRefs].map(([name, r]): ScriptCompletion => ({ kind: 'mark', label: name, detail: r.where, insertText: wrapped ? `\\${name}\\` : `${name}\\`, retrigger: false }));
+
+// mark：正在打 \名稱（不是指令）
+export function completionsAt(before: string): { from: number; items: ScriptCompletion[]; mark?: boolean } {
   const none = { from: before.length, items: [] };
-  if (before.includes('//') || HEADING.test(before)) return none; // 在註解或標題裡
-  const line = parseLine(before);
-  if (!line) return none;
+  if (before.includes('//')) return none; // 在註解裡
+  const line = HEADING.test(before) ? null : parseLine(before);
+  if (!line) {
+    const m = openMark(before);
+    return m < 0 ? none : { from: m + 1, items: markCompletions(false), mark: true };
+  }
   if (line.rest === '') {
     const items = commands.map((c): ScriptCompletion => {
       const hasParams = c.usages.some((u) => u.params.length > 0);
@@ -692,24 +800,30 @@ export function registerScriptLanguage() {
     monaco.editor.defineTheme(name, { base, inherit: true, rules, colors: {} });
   }
   monaco.languages.registerCompletionItemProvider(LANGUAGE_ID, {
-    triggerCharacters: ['#', ' '],
+    triggerCharacters: ['#', ' ', '\\'],
     provideCompletionItems(model, position) {
       const lineText = model.getLineContent(position.lineNumber);
-      const { from, items } = completionsAt(lineText.slice(0, position.column - 1));
+      const before = lineText.slice(0, position.column - 1);
+      const after = lineText.slice(position.column - 1);
+      // 點了 \名稱\ 方塊：游標在方塊前面，選了就換掉整個方塊
+      const wrap = replaceMarkNext ? /^\\[^\\]+\\/.exec(after) : null;
+      replaceMarkNext = false;
+      const { from, items, mark } = wrap ? { from: before.length, items: markCompletions(true), mark: true } : completionsAt(before);
       const insert = new monaco.Range(position.lineNumber, from + 1, position.lineNumber, position.column);
       // 游標後面還接著字（例如點了資源標籤，游標在名稱前面）：選了就換掉整個字，不補空白、不再跳下一個
-      const rest = /^[^\s]*/.exec(lineText.slice(position.column - 1))![0].length;
+      //   \名稱\：換到後面那個 \ 為止
+      const rest = wrap ? wrap[0].length : mark ? (/^[^\\\s]*\\/.exec(after)?.[0].length ?? 0) : /^[^\s]*/.exec(after)![0].length;
       const range = { insert, replace: insert.setEndPosition(position.lineNumber, position.column + rest) };
-      const { Keyword, Value } = monaco.languages.CompletionItemKind;
+      const { Keyword, Value, Reference } = monaco.languages.CompletionItemKind;
       return {
         suggestions: items.map(({ display, sub, ...c }, i) => ({
           ...c,
-          ...(rest > 0 && { insertText: c.label }),
+          ...(rest > 0 && c.kind !== 'mark' && { insertText: c.label }),
           // 資源顯示「立繪_桃花_一般」，旁邊小字是寫入的名稱，最右邊是路徑；寫進去的是 insertText
           label: display ? { label: display, detail: sub && ` ${sub}`, description: c.detail } : c.label,
           ...(display && { detail: undefined }),
           filterText: c.filterText ?? c.label,
-          kind: c.kind === 'command' ? Keyword : Value,
+          kind: c.kind === 'command' ? Keyword : c.kind === 'mark' ? Reference : Value,
           command: c.retrigger && rest === 0 ? { id: 'editor.action.triggerSuggest', title: '' } : undefined,
           range,
           sortText: String(i).padStart(4, '0'), // 照欄位裡寫的順序排，不要被改成字母順序
