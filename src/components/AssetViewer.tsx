@@ -5,7 +5,7 @@ import { imageSrc } from '../images';
 import { ASSETS_ID, sectionMeta } from '../sections';
 import { eventChannel, readJSON, useKeys, writeJSON } from '../hooks';
 
-const FOLD_KEY = 'vn-asset-viewer-folded'; // 收起來的資料夾（placeRel），下次打開照舊
+const OPEN_KEY = 'vn-asset-viewer-expanded'; // 展開的資料夾（placeRel）；沒記到的都收著（新資料夾也是）
 import { useCtrlWheel } from '../settings';
 import Icon from './Icon';
 
@@ -26,8 +26,8 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
   const boxRef = useRef<HTMLDivElement>(null);
   useCtrlWheel(boxRef, 'viewerFontSize');
   useKeys((e) => e.key === 'Escape' && (filter ? setFilter('') : onClose(), true), [onClose, filter]);
-  const [collapsed, setCollapsed] = useState(() => new Set(Array.isArray(readJSON(FOLD_KEY)) ? (readJSON(FOLD_KEY) as string[]) : []));
-  const saveCollapsed = (next: Set<string>) => (setCollapsed(next), writeJSON(FOLD_KEY, [...next]));
+  const [expanded, setExpanded] = useState(() => new Set(Array.isArray(readJSON(OPEN_KEY)) ? (readJSON(OPEN_KEY) as string[]) : []));
+  const saveExpanded = (next: Set<string>) => (setExpanded(next), writeJSON(OPEN_KEY, [...next]));
   const q = filter.trim().toLowerCase();
   const hit = (a: Asset) =>
     (!onPick || a.image || a.missing) && (!q || a.name.toLowerCase().includes(q) || a.note.toLowerCase().includes(q) || a.label.toLowerCase().includes(q));
@@ -53,20 +53,23 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
       return a.segs.length - b.segs.length;
     });
   });
-  // 篩選時全部展開；沒篩選時，上層收起來的就不顯示
-  const isFolded = (key: string) => !q && collapsed.has(key);
+  // 預設收著，展開過的才記住；篩選時全部展開；沒篩選時，上層收著的就不顯示
+  const isFolded = (key: string) => !q && !expanded.has(key);
   const hiddenByParent = (g: (typeof all)[number]) =>
-    !q && g.segs.some((_, i) => collapsed.has(placeRel({ category: g.category, folder: g.segs.slice(0, i).join('/') })));
+    !q && g.segs.some((_, i) => !expanded.has(placeRel({ category: g.category, folder: g.segs.slice(0, i).join('/') })));
   const groups = all.filter((g) => g.count > 0 && !hiddenByParent(g));
-  const toggle = (key: string) => {
-    const next = new Set(collapsed);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    saveCollapsed(next);
+  // 按住 Alt：底下所有子資料夾也一起展開／收起
+  const toggle = (key: string, deep: boolean) => {
+    const open = !expanded.has(key);
+    const next = new Set(expanded);
+    for (const k of deep ? all.map((g) => g.key).filter((k) => k === key || k.startsWith(`${key}/`)) : [key]) {
+      if (open) next.add(k);
+      else next.delete(k);
+    }
+    saveExpanded(next);
   };
-  // 全部摺疊：每一層都收起來（展開類別時，底下的資料夾還是收著的）
-  const foldAll = () => saveCollapsed(new Set([...collapsed, ...all.filter((g) => g.count > 0).map((g) => g.key)]));
-  const unfoldAll = () => saveCollapsed(new Set());
+  const foldAll = () => saveExpanded(new Set());
+  const unfoldAll = () => saveExpanded(new Set(all.map((g) => g.key)));
   const total = tree.categories.reduce((n, c) => n + c.assets.filter((a) => !onPick || a.image || a.missing).length, 0);
   const open = (a: Asset) => {
     onClose();
@@ -93,9 +96,9 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
               <button
                 type="button"
                 className={`asset-viewer-path${isFolded(g.key) ? ' folded' : ''}`}
-                title={isFolded(g.key) ? '展開' : '摺疊'}
+                title={`${isFolded(g.key) ? '展開' : '摺疊'}（按住 Alt：連底下的資料夾一起）`}
                 disabled={!!q}
-                onClick={() => toggle(g.key)}
+                onClick={(e) => toggle(g.key, e.altKey)}
               >
                 <Icon icon={isFolded(g.key) ? 'chevron-right' : 'chevron-down'} />
                 <Icon icon={isFolded(g.key) ? 'folder' : 'folder-opened'} />
