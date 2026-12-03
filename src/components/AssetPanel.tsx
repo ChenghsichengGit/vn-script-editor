@@ -588,7 +588,7 @@ export default function AssetPanel(props: Props) {
       <div
         key={row.id}
         className={`${cls} asset-row${a.duplicate ? ' duplicate' : ''}${a.missing ? ' missing' : ''}`}
-        title={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}`}
+        title={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}${a.desc.trim() ? `\n\n${a.desc.trim()}` : ''}`}
         {...common}
         {...dragSource(row)}
         {...dropTarget({ category: a.category, folder: a.folder }, row.id)}

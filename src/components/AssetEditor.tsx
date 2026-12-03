@@ -1,4 +1,4 @@
-// 資源的編輯視窗（像卡片的放大檢視那樣跳出來）：檔案（預覽、選檔、拖進來更換）、顯示名稱（資源.json 的備註，畫面上都看這個）、檔名（改了就把檔案改名）
+// 資源的編輯視窗（像卡片的放大檢視那樣跳出來）：檔案（預覽、選檔、拖進來更換）、顯示名稱（資源.json 的備註，畫面上都看這個）、檔名（改了就把檔案改名）、說明（資源.json 的說明）
 // 劇本和卡片裡存的一律是由路徑算出來的名稱（例如 saki_normal），在檔名底下用小字標出來
 import { useEffect, useRef, useState } from 'react';
 import { AssetSource, assetName, attachAssetFile, closeAsset, confirmDetach, detachAssetFile, nameProblem, renameAsset, splitExt, takeAssetNameFocus, updateAssetInfo, useAssets, useOpenAsset } from '../assets';
@@ -173,6 +173,18 @@ function AssetEditor({ path }: { path: string }) {
                 </>
               )}
             </span>
+          </div>
+
+          <label htmlFor="asset-dialog-desc">說明</label>
+          <div className="asset-editor-value">
+            <textarea
+              id="asset-dialog-desc"
+              className="asset-editor-desc"
+              value={asset.desc}
+              rows={3}
+              placeholder="這個資源的用途、出現的場景、注意事項…（滑鼠移到資源上會看到）"
+              onChange={(e) => updateAssetInfo(path, { 說明: e.target.value })}
+            />
           </div>
         </div>
       </>
