@@ -174,7 +174,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               <div className="settings-note">「內容文字」是你寫的字：劇本、欄位內容、詳細內容、卡片編輯頁和放大檢視的卡片名稱、記憶、搜尋找到的那一段。字型大家共用；大小每個區域各自調整，改「UI 大小」也不會改到這裡的文字。</div>
               <FontPicker
                 title="內容字型"
-                hint="劇本裡 # 開頭的指令照舊用等寬字型"
+                hint="劇本裡自己一行的指令和標籤（# @ 開頭）照舊用等寬字型"
                 fallback={{ family: DEFAULT_FONT_FAMILY, style: '劇本：Cascadia Code ＋ 微軟正黑體；其他：Segoe UI ＋ 微軟正黑體' }}
                 value={s.scriptFontFamily}
                 onChange={(scriptFontFamily) => updateSettings({ scriptFontFamily })}

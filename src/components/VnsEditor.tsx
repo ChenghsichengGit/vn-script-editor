@@ -1,6 +1,6 @@
 // Notion 式的劇本編輯器（.vns）：一行一個區塊，永遠顯示處理過的樣子
 //   標題是真的大字、標音的讀音排在字的上方、註解照原文（看得到 //）、指令照原文但上色
-//   打字時自動換區塊：行首打 # → 指令；打 // → 註解；打「= 」「== 」「=== 」→ 標題；註解裡打「//= 」→ 被註解掉的標題
+//   打字時自動換區塊：行首打 #、@（指令卡用法裡的開頭）→ 指令；打 // → 註解；打「= 」「== 」「=== 」→ 標題；註解裡打「//= 」→ 被註解掉的標題
 //   標題看不到的 = 不會被退格／Delete 刪掉，要改回一般文字用工具列或右鍵
 // 存回去的文字由 vnsDoc.ts 轉換，跟原本的 .vns 格式完全一樣
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +12,9 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { RubyNode, promptRuby } from './RubyMark';
 import { blockOf, docToVns, isCommandText, isCommentText, lineOf, vnsToDoc } from '../vnsDoc';
-import { registerScriptView } from '../scriptLanguage';
+import { onScriptDataChange, registerScriptView } from '../scriptLanguage';
+import { commandParts } from '../commandSyntax';
+import { blockText } from './VnsAssetChips';
 import { DEFAULT_FONT_FAMILY, getSettings, textPx, updateSettings, useSettings } from '../settings';
 import { ensureScriptFont } from '../fonts';
 import { useLatest } from '../hooks';
@@ -161,14 +163,21 @@ const VnsBehavior = Extension.create({
           },
         },
       }),
-      // 指令上色：#指令名稱、參數、行尾的 // 註解
+      // 指令上色：@指令名稱、參數、#標籤、行尾的 // 註解
       new Plugin({
         key: new PluginKey('vnsCommandColors'),
         state: {
           init: (_, state) => commandDecorations(state.doc),
-          apply: (tr, old) => (tr.docChanged ? commandDecorations(tr.doc) : old),
+          apply: (tr, old) => (tr.docChanged || tr.getMeta('vnsScriptData') ? commandDecorations(tr.doc) : old),
         },
         props: { decorations(state) { return this.getState(state); } },
+        view: (view) => {
+          const off = onScriptDataChange(() => {
+            if (view.isDestroyed) return;
+            view.dispatch((retypeAll(view.state) ?? view.state.tr).setMeta('vnsScriptData', true));
+          });
+          return { destroy: off };
+        },
       }),
     ];
   },
@@ -204,21 +213,39 @@ function retype(state: EditorState) {
   return null;
 }
 
+// 指令（@…）：名稱＋參數；標籤（#…，自己一行或接在台詞後面）：淡色；指令行行尾的 // 註解
 function commandDecorations(doc: import('@tiptap/pm/model').Node) {
   const decos: Decoration[] = [];
   doc.forEach((node, offset) => {
-    if (node.type.name !== 'vnsCommand') return;
-    const t = node.textContent;
-    const m = /^(\s*)(#\S*)/.exec(t);
-    if (!m) return;
+    const command = node.type.name === 'vnsCommand';
+    if (!command && node.type.name !== 'paragraph') return;
+    const t = blockText(node);
     const at = offset + 1;
     const comment = t.indexOf('//');
-    const codeEnd = comment < 0 ? t.length : comment;
-    decos.push(Decoration.inline(at + m[1].length, at + m[0].length, { class: 'vns-cmd-name' }));
-    if (codeEnd > m[0].length) decos.push(Decoration.inline(at + m[0].length, at + codeEnd, { class: 'vns-cmd-arg' }));
-    if (comment >= 0) decos.push(Decoration.inline(at + comment, at + t.length, { class: 'vns-cmd-comment' }));
+    const code = comment < 0 ? t : t.slice(0, comment);
+    for (const p of commandParts(code)) {
+      const nameEnd = p.start + /^\S*/.exec(code.slice(p.start))![0].length;
+      const end = p.start + code.slice(p.start, p.end).trimEnd().length;
+      decos.push(Decoration.inline(at + p.start, at + nameEnd, { class: p.tag ? 'vns-tag-name' : 'vns-cmd-name' }));
+      if (end > nameEnd) decos.push(Decoration.inline(at + nameEnd, at + end, { class: p.tag ? 'vns-tag-arg' : 'vns-cmd-arg' }));
+    }
+    if (command && comment >= 0) decos.push(Decoration.inline(at + comment, at + t.length, { class: 'vns-cmd-comment' }));
   });
   return DecorationSet.create(doc, decos);
+}
+
+// 指令的開頭符號變了（指令卡改了）：已經開著的劇本重新判斷哪幾行是指令（只動純文字的區塊）
+function retypeAll(state: EditorState) {
+  const { nodes } = state.schema;
+  const tr = state.tr;
+  state.doc.forEach((node, pos) => {
+    const name = node.type.name;
+    if (name !== 'paragraph' && name !== 'vnsCommand') return;
+    if (!node.content.content.every((n) => n.isText)) return;
+    const want = isCommandText(node.textContent) ? nodes.vnsCommand : nodes.paragraph;
+    if (want !== node.type) tr.setNodeMarkup(pos, want);
+  });
+  return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
 }
 
 export const vnsExtensions = [

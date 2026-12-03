@@ -65,7 +65,7 @@ function compute(doc: PMNode): DecorationSet {
     blocks.push({ node, start });
   });
   blocks.forEach(({ node, start }, i) => {
-    if (node.type.name !== 'vnsCommand') return;
+    if (node.type.name !== 'vnsCommand') return; // 只提示指令行（台詞後面的標籤靠補齊）
     const hint = missingHint(lines[i]);
     if (!hint) return;
     const slash = lines[i].indexOf('//');

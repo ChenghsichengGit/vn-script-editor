@@ -2,15 +2,16 @@
 //   = 標題（== ===，= 後面要有空白）→ 標題區塊（記住前面的縮排和 = 後面的空白）
 //   //= 標題          → 標題區塊，comment: true（被註解掉的標題）
 //   // 註解           → 註解區塊（整行原文照存，看得到 //）
-//   #指令 參數        → 指令區塊（原文照存）
+//   #標籤／@指令 參數 → 指令區塊（原文照存；開頭符號看指令卡的用法）
 //   其他              → 一般文字，裡面的 {本文|讀音} 變成標音
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { isCommandText } from './commandSyntax';
 
 const RUBY = /\{([^{}|\n]+)\|([^{}|\n]+)\}/g;
 export const HEADING_LINE = /^(\s*)(\/\/)?(={1,3})(?!=)(\s+)(.*)$/;
 export const isCommentText = (text: string) => /^\s*\/\//.test(text);
-export const isCommandText = (text: string) => /^\s*#/.test(text);
+export { isCommandText }; // 行首是指令或標籤的開頭（#、@…，看指令卡的用法）
 
 const text = (t: string): JSONContent[] => (t ? [{ type: 'text', text: t }] : []);
 

@@ -1,6 +1,7 @@
 // 「本場」區塊：目前劇本用到的設定卡（指令參數裡出現的卡片名稱、記憶出處是這個劇本的卡）＋手動固定的卡
 import type { Card, CardSectionId, Scenes } from './model';
 import { COMMANDS_ID, cardSectionIds } from './sections';
+import { commandParts } from './commandSyntax';
 
 export interface SceneItem {
   section: CardSectionId;
@@ -40,10 +41,13 @@ export function sceneItems(text: string, path: string, cards: Record<CardSection
     out.push({ section, card, pinned });
   };
   for (const name of scenes[path] ?? []) for (const hit of byName.get(name) ?? []) add(hit.section, hit.card, true);
+  // 指令和標籤（自己一行或接在台詞後面）的參數
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*#\S+\s+(.*)$/.exec(codeOf(line));
-    if (!m) continue;
-    for (const word of m[1].split(/\s+/)) for (const hit of byName.get(word) ?? []) add(hit.section, hit.card, false);
+    const code = codeOf(line);
+    for (const p of commandParts(code)) {
+      const [, ...words] = code.slice(p.start, p.end).trim().split(/\s+/);
+      for (const word of words) for (const hit of byName.get(word) ?? []) add(hit.section, hit.card, false);
+    }
   }
   for (const section of sections) {
     if (section === COMMANDS_ID) continue;

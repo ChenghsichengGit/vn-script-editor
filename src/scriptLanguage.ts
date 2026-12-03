@@ -4,6 +4,7 @@ import { Card, CardSectionId, Schemas } from './model';
 import { COMMANDS_ID, sectionDef, sectionMeta } from './sections';
 import { rubyProblems } from './ruby';
 import { openCardById } from './cardLinks';
+import { CommandPart, TAG, commandParts, commandPrefixes, isTagName, lineKind, prefixOfName, setCommandPrefixes } from './commandSyntax';
 import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset, openAsset, placeTitles } from './assets';
 
 export const LANGUAGE_ID = 'vns';
@@ -33,7 +34,7 @@ interface Usage {
   ownOptions: Map<string, Choice[]>; // 指令卡上和參數同名的欄位列出的選項（參數名稱 → 選項）
 }
 
-type Command = { name: string; usages: Usage[]; description: string }; // name 含 #，例如 #name
+type Command = { name: string; usages: Usage[]; description: string; cardId: string }; // name 含開頭符號，例如 #speaker、@fade；cardId：寫這個指令的（第一張）指令卡
 // 設定卡：方塊點了要開哪張卡、畫什麼顏色（區塊圖示的顏色）；where = 「角色／桃花」，滑鼠提示用
 type CardRef = { section: CardSectionId; id: string; color?: string; where: string };
 type ParamValue = { value: string; source: string; title?: string; filter?: string; card?: CardRef }; // title：資源給人看的名稱（立繪_桃花_一般）；card：值是設定卡的名稱或欄位
@@ -126,6 +127,7 @@ function parseOptions(text: string): Choice[] {
 
 export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Schemas, assets: AssetTree) {
   const byName = new Map<string, Command>();
+  const prefixes = new Set<string>();
   for (const card of cards.commands) {
     const lines = linesOf(fieldOf(card, '用法'));
     const title = card.name.trim();
@@ -133,18 +135,21 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     const description = fieldOf(card, '說明');
     for (const line of lines) {
       const { format, desc, name, params } = parseUsage(line);
-      if (!name.startsWith('#') || name.length < 2) continue;
+      const prefix = prefixOfName(name); // 開頭符號看用法實際寫的（#speaker、@fade）
+      if (!prefix || name.length <= prefix.length) continue;
+      prefixes.add(prefix);
       const ownOptions = new Map<string, Choice[]>();
       for (const p of params) {
         const field = p.kind === 'ref' && card.fields.find((f) => f.key === p.name && f.value.trim());
         if (field) ownOptions.set(field.key, parseOptions(field.value));
       }
-      const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description }).get(name)!;
+      const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description, cardId: card.id }).get(name)!;
       cmd.description ||= description;
       if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, format, description: desc, ownOptions });
     }
   }
   commands = [...byName.values()];
+  if (setCommandPrefixes([...prefixes]) && registered) setTokenizer(); // 程式碼式編輯器的上色跟著換
   paramValues = new Map();
   paramSources = new Map();
   const addSource = (param: string, text: string) => paramSources.set(param, [...(paramSources.get(param) ?? []), text]);
@@ -204,12 +209,20 @@ const codeOf = (text: string) => {
   return i < 0 ? text : text.slice(0, i);
 };
 
-function parseLine(text: string) {
-  const m = /^(\s*)(#\S*)(.*)$/.exec(codeOf(text));
-  if (!m) return null;
-  const rest = m[3];
+// 一段指令或標籤：text = 這一行只留這一段（其他地方換成空白，位置不變）；indent = 名稱從第幾個字開始
+type ParsedPart = { text: string; part: CommandPart; indent: number; name: string; rest: string; words: string[]; endsWithSpace: boolean };
+function parsePart(code: string, part: CommandPart): ParsedPart {
+  const seg = code.slice(part.start, part.end);
+  const name = /^\S*/.exec(seg)![0];
+  const rest = seg.slice(name.length);
   const words = rest.split(/\s+/).filter(Boolean);
-  return { indent: m[1].length, name: m[2], rest, words, endsWithSpace: /\s$/.test(rest) };
+  return { text: ' '.repeat(part.start) + seg, part, indent: part.start, name, rest, words, endsWithSpace: /\s$/.test(rest) };
+}
+// 一行裡的指令和標籤（標題不算；// 註解去掉）
+function lineParts(raw: string): ParsedPart[] {
+  if (HEADING.test(raw)) return [];
+  const code = codeOf(raw);
+  return commandParts(code).map((p) => parsePart(code, p));
 }
 
 const findCommand = (name: string) => commands.find((c) => c.name === name);
@@ -239,11 +252,12 @@ function noteTarget(u: Usage, p: Param, word: string) {
 // 這一行裡寫成「顯示名稱」的資源參數 → 要換成寫入的名稱（start/end 是第幾個字，0 起算，end 不含）
 //   只換確定的：那個類別裡只有一個資源叫這個顯示名稱，而且這個字不是本來就合法的值
 export function displayNameFixes(raw: string): { start: number; end: number; name: string }[] {
-  if (HEADING.test(raw)) return [];
-  const text = codeOf(raw);
-  const line = parseLine(text);
-  const cmd = line && findCommand(line.name);
-  if (!line || !cmd) return [];
+  return lineParts(raw).flatMap(partDisplayNameFixes);
+}
+function partDisplayNameFixes(line: ParsedPart): { start: number; end: number; name: string }[] {
+  const { text } = line;
+  const cmd = findCommand(line.name);
+  if (!cmd) return [];
   const re = /\S+/g;
   re.lastIndex = line.indent + line.name.length;
   const out: { start: number; end: number; name: string }[] = [];
@@ -285,28 +299,38 @@ export function checkScript(lines: string[]): ScriptProblem[] {
     const text = codeOf(raw);
     const mark = (message: string, start: number, end: number) => problems.push({ line: index + 1, startColumn: start + 1, endColumn: end + 1, message });
     for (const p of rubyProblems(text)) mark(p.message, p.start, p.end);
-    const line = parseLine(text);
-    const cmd = line && findCommand(line.name);
-    if (!line || !cmd) return;
-    const re = /\S+/g;
-    re.lastIndex = line.indent + line.name.length;
-    const parts: { word: string; start: number }[] = [];
-    for (let m = re.exec(text); m; m = re.exec(text)) parts.push({ word: m[0], start: m.index });
-    // 第一個對不上任何寫法的段落標「參數錯誤」（後面的不再檢查）；都對但還缺必填的參數，指令名稱標「缺少參數」
-    const bad = parts.find((part, i) => !matchUsages(cmd, parts.slice(0, i).map((p) => p.word)).some((u) => u.params[i] && accepts(u, u.params[i], part.word)));
-    if (bad) {
-      // 打的是顯示名稱，但同一類別裡有好幾個資源叫這個名稱：要從清單選
-      const i = parts.indexOf(bad);
-      const same = matchUsages(cmd, parts.slice(0, i).map((p) => p.word))
-        .map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word).length : 0))
-        .find((n) => n > 1);
-      return mark(same ? `有 ${same} 個資源叫「${bad.word}」，請從清單選` : '參數錯誤', bad.start, bad.start + bad.word.length);
+    for (const line of lineParts(raw)) {
+      const p = partProblem(line);
+      if (p) mark(p.message, p.start, p.end);
     }
-    const words = parts.map((p) => p.word);
-    if (!matchUsages(cmd, words).some((u) => u.params.slice(words.length).every((p) => p.kind === 'ref' && p.optional)))
-      mark('缺少參數', line.indent, line.indent + line.name.length);
   });
   return problems;
+}
+
+// 一段指令或標籤的問題（沒問題 = null）
+//   台詞後面的 #xxx 沒定義過也要標：ink 會把台詞裡的 # 都當成標籤
+function partProblem(line: ParsedPart): { message: string; start: number; end: number } | null {
+  const { text } = line;
+  const cmd = findCommand(line.name);
+  if (!cmd) return line.part.inline ? { message: `沒有「${line.name}」這個標籤（台詞裡的 # 會被當成標籤）`, start: line.indent, end: line.indent + line.name.length } : null;
+  const re = /\S+/g;
+  re.lastIndex = line.indent + line.name.length;
+  const parts: { word: string; start: number }[] = [];
+  for (let m = re.exec(text); m; m = re.exec(text)) parts.push({ word: m[0], start: m.index });
+  // 第一個對不上任何寫法的段落標「參數錯誤」（後面的不再檢查）；都對但還缺必填的參數，指令名稱標「缺少參數」
+  const bad = parts.find((part, i) => !matchUsages(cmd, parts.slice(0, i).map((p) => p.word)).some((u) => u.params[i] && accepts(u, u.params[i], part.word)));
+  if (bad) {
+    // 打的是顯示名稱，但同一類別裡有好幾個資源叫這個名稱：要從清單選
+    const i = parts.indexOf(bad);
+    const same = matchUsages(cmd, parts.slice(0, i).map((p) => p.word))
+      .map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word).length : 0))
+      .find((n) => n > 1);
+    return { message: same ? `有 ${same} 個資源叫「${bad.word}」，請從清單選` : '參數錯誤', start: bad.start, end: bad.start + bad.word.length };
+  }
+  const words = parts.map((p) => p.word);
+  if (!matchUsages(cmd, words).some((u) => u.params.slice(words.length).every((p) => p.kind === 'ref' && p.optional)))
+    return { message: '缺少參數', start: line.indent, end: line.indent + line.name.length };
+  return null;
 }
 
 // 劇本裡畫成方塊的字（兩種劇本編輯器共用）：start/end 是第幾個字（0 起算，end 不含）
@@ -349,7 +373,8 @@ const cardChip = (start: number, end: number, label: string, r: CardRef, mark: b
 });
 
 // 指令行的參數：資源、設定卡的名稱／欄位內容
-function argChips(text: string, line: NonNullable<ReturnType<typeof parseLine>>): ScriptChip[] {
+function argChips(line: ParsedPart): ScriptChip[] {
+  const { text } = line;
   const cmd = findCommand(line.name);
   if (!cmd) return [];
   const re = /\S+/g;
@@ -401,11 +426,13 @@ function openMark(before: string) {
   return -1;
 }
 
-// 一行裡的方塊：指令行看參數，其他行（一般文字、標題）看 \名稱\；註解不算
+// 一行裡的方塊：指令行、標籤行看參數；標題看 \名稱\；台詞只看 \名稱\（後面接的標籤照原文顯示）；註解不算
 export function scriptChips(raw: string): ScriptChip[] {
   const text = codeOf(raw);
-  const line = HEADING.test(text) ? null : parseLine(text);
-  return line ? argChips(text, line) : markChips(text);
+  if (HEADING.test(text)) return markChips(text);
+  const parts = lineParts(raw);
+  if (lineKind(text)) return parts.flatMap(argChips);
+  return markChips(parts.length ? text.slice(0, parts[0].part.start) : text);
 }
 
 // 一般劇本編輯器：資源參數打的是顯示名稱 → 打完（後面按了空白，或游標離開那一行）換成寫入的名稱
@@ -526,6 +553,7 @@ export function scriptChipsIn(editor: monaco.editor.IStandaloneCodeEditor) {
         afterUp = () => before && editor.setSelection(before); // 游標留在原地
         hit.chip.open();
       } else if (e.event.detail >= 2) {
+        // 雙擊：變回原文
         open = { line: hit.range.startLineNumber, column: hit.range.startColumn };
         afterUp = () => (editor.setPosition(hit.range.getEndPosition()), paint());
       } else {
@@ -605,8 +633,9 @@ export function revealInEditor(fileId: string, line: number, column: number, end
   editor.focus();
 }
 
+// 看這一行最後一段指令或標籤（台詞後面的標籤也算）
 function missingLabel(text: string): { label: string; more: number } | null {
-  const line = parseLine(text);
+  const line = lineParts(text).pop();
   const cmd = line && findCommand(line.name);
   if (!line || !cmd) return null;
   let start = line.words.length;
@@ -690,7 +719,7 @@ function markSections(key: string): ScriptCompletion[] {
 export function completionsAt(before: string): { from: number; items: ScriptCompletion[]; mark?: boolean } {
   const none = { from: before.length, items: [] };
   if (before.includes('//')) return none; // 在註解裡
-  const line = HEADING.test(before) ? null : parseLine(before);
+  const line = lineParts(before).pop(); // 游標所在的那一段（台詞後面的標籤也算）
   if (!line) {
     const m = openMark(before);
     if (m < 0) return (markPick = null), none;
@@ -702,7 +731,8 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
     return { from: m + 1, items, mark: true };
   }
   if (line.rest === '') {
-    const items = commands.map((c): ScriptCompletion => {
+    // 打 # 只列標籤，打 @ 等等只列指令
+    const items = commands.filter((c) => isTagName(c.name) === line.part.tag).map((c): ScriptCompletion => {
       const hasParams = c.usages.some((u) => u.params.length > 0);
       return {
         kind: 'command',
@@ -799,35 +829,41 @@ function refresh(model: monaco.editor.ITextModel) {
 
 let registered = false;
 
+// 程式碼式編輯器的上色：指令的開頭看指令卡的用法，改了就重設
+//   @指令：名稱＋參數；# 標籤（自己一行或接在台詞後面）：淡色
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+function setTokenizer() {
+  const cmd = commandPrefixes().filter((p) => p !== TAG).map(escapeRe).join('|');
+  const rules: monaco.languages.IMonarchLanguageRule[] = [
+    [/^\s*===(?!=)\s.*/, 'heading3'],
+    [/^\s*==(?!=)\s.*/, 'heading2'],
+    [/^\s*=(?!=)\s.*/, 'heading1'],
+    [/\/\/.*/, 'comment'],
+    ...(cmd ? [[new RegExp(`^(\\s*)((?:${cmd})(?:[^\\s/]|\\/(?!\\/))*)((?:[^/]|\\/(?!\\/))*)`), ['', 'command', 'argument']] as monaco.languages.IMonarchLanguageRule] : []),
+    [/#(?:[^#/]|\/(?!\/))*/, 'tag'],
+    [/(?:[^#/]|\/(?!\/))+/, ''],
+  ];
+  monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, { tokenizer: { root: rules } });
+}
+
 const PICK_SECTION_CMD = 'vns.pickMarkSection';
 export function registerScriptLanguage() {
   if (registered) return;
   registered = true;
   monaco.languages.register({ id: LANGUAGE_ID, extensions: ['.vns'] });
   monaco.languages.setLanguageConfiguration(LANGUAGE_ID, { comments: { lineComment: '//' } });
-  monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, {
-    tokenizer: {
-      root: [
-        [/^\s*===(?!=)\s.*/, 'heading3'],
-        [/^\s*==(?!=)\s.*/, 'heading2'],
-        [/^\s*=(?!=)\s.*/, 'heading1'],
-        [/\/\/.*/, 'comment'],
-        [/(\s*)(#(?:[^\s/]|\/(?!\/))*)((?:[^/]|\/(?!\/))*)/, ['', 'command', 'argument']],
-        [/(?:[^/]|\/(?!\/))+/, ''],
-      ],
-    },
-  });
-  // 配色：指令、參數、註解、大中小標題（深色、淺色、高對比各一套）
+  setTokenizer();
+  // 配色：指令、參數、註解、大中小標題、標籤（深色、淺色、高對比各一套）
   const themes = [
-    ['vn-dark', 'vs-dark', 'C586C0 9CDCFE 6A9955 E2C08D 7FB4E0 C8C8C8'],
-    ['vn-light', 'vs', 'AF00DB 0451A5 008000 9A6700 0451A5 444444'],
-    ['vn-hc', 'hc-black', 'E4A0FF 9CDCFE 7CA668 FFD700 9CDCFE FFFFFF'],
+    ['vn-dark', 'vs-dark', 'C586C0 9CDCFE 6A9955 E2C08D 7FB4E0 C8C8C8 8C8C8C'],
+    ['vn-light', 'vs', 'AF00DB 0451A5 008000 9A6700 0451A5 444444 8A8A8A'],
+    ['vn-hc', 'hc-black', 'E4A0FF 9CDCFE 7CA668 FFD700 9CDCFE FFFFFF C0C0C0'],
   ] as const;
   for (const [name, base, colors] of themes) {
-    const rules = ['command', 'argument', 'comment', 'heading1', 'heading2', 'heading3'].map((token, i) => ({
+    const rules = ['command', 'argument', 'comment', 'heading1', 'heading2', 'heading3', 'tag'].map((token, i) => ({
       token,
       foreground: colors.split(' ')[i],
-      ...(i !== 1 && i !== 2 && { fontStyle: 'bold' }),
+      ...(i !== 1 && i !== 2 && i !== 6 && { fontStyle: 'bold' }),
     }));
     monaco.editor.defineTheme(name, { base, inherit: true, rules, colors: {} });
   }
@@ -837,7 +873,7 @@ export function registerScriptLanguage() {
     monaco.editor.getEditors().find((e) => e.hasTextFocus())?.trigger('vns', 'editor.action.triggerSuggest', {});
   });
   monaco.languages.registerCompletionItemProvider(LANGUAGE_ID, {
-    triggerCharacters: ['#', ' ', '\\'],
+    triggerCharacters: [' ', '\\', ...'#@$%&*!~^+-:;?.,<>'], // 指令的開頭符號不固定（看指令卡），常見的符號都會打開清單
     provideCompletionItems(model, position) {
       const lineText = model.getLineContent(position.lineNumber);
       const before = lineText.slice(0, position.column - 1);
