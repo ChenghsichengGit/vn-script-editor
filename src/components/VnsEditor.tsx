@@ -17,11 +17,13 @@ import { commandParts } from '../commandSyntax';
 import { blockText } from './VnsAssetChips';
 import { DEFAULT_FONT_FAMILY, getSettings, textPx, updateSettings, useSettings } from '../settings';
 import { ensureScriptFont } from '../fonts';
-import { useLatest } from '../hooks';
+import { useKeys, useLatest } from '../hooks';
 import Outline, { Heading } from './Outline';
+import Icon from './Icon';
+import ScriptPreview from './ScriptPreview';
 import ChangeBar from './ChangeBar';
 import ContextMenu, { ContextMenuItem } from './ContextMenu';
-import { VnsDiagnostics } from './VnsDiagnostics';
+import { VnsDiagnostics, vnsProblems } from './VnsDiagnostics';
 import { VnsAssetChips } from './VnsAssetChips';
 import { VnsCompletion, VnsCompletionPopup, completionKey } from './VnsCompletion';
 import { VNS_EXTERNAL_META, VnsChangeMarks } from './VnsChangeMarks';
@@ -298,6 +300,32 @@ export default function VnsEditor(props: {
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeHeading, setActiveHeading] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [preview, setPreview] = useState<{ text: string; startLine: number } | null>(null); // 簡易預覽：從第幾行（0 起算）開始
+  const openPreview = (startLine?: number) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    setPreview({ text: docToVns(ed.state.doc, '\n'), startLine: startLine ?? ed.state.selection.$head.index(0) });
+  };
+  // 滑鼠所在的那一行（行號左邊放「從這一行預覽」的小箭頭）；top/height 是相對於內文欄
+  const [hoverLine, setHoverLine] = useState<{ index: number; top: number; height: number } | null>(null);
+  const trackLine = (e: React.MouseEvent) => {
+    const dom = editorRef.current?.view.dom;
+    const col = dom?.parentElement?.closest('.vns-doc-col');
+    if (!dom || !col) return;
+    const blocks = [...dom.children] as HTMLElement[];
+    const index = blocks.findIndex((b) => {
+      const r = b.getBoundingClientRect();
+      return e.clientY >= r.top && e.clientY < r.bottom;
+    });
+    if (index < 0) return setHoverLine(null);
+    const r = blocks[index].getBoundingClientRect();
+    const lh = parseFloat(getComputedStyle(blocks[index]).lineHeight);
+    const top = r.top - col.getBoundingClientRect().top;
+    const height = Number.isFinite(lh) ? Math.min(lh, r.height) : r.height;
+    if (hoverLine?.index !== index || hoverLine.top !== top || hoverLine.height !== height) setHoverLine({ index, top, height });
+  };
+  // F5：從游標那一行預覽（只有作用中的劇本分頁）
+  useKeys((e) => e.key === 'F5' && activeRef.current && !preview && (openPreview(), true), [preview]);
   const report = (ed: Editor) => {
     const $h = ed.state.selection.$head;
     if (activeRef.current) onCursorRef.current({ line: $h.index(0) + 1, column: $h.parentOffset + 1 });
@@ -400,6 +428,7 @@ export default function VnsEditor(props: {
     { label: '註解', on: editor.isActive('vnsComment') || editor.isActive('heading', { comment: true }), run: () => toggleComment(editor) },
   ];
   const menuItems: ContextMenuItem[] = [
+    { label: '從這裡預覽（F5）', onClick: () => openPreview() },
     { label: '標音…', onClick: () => promptRuby(editor) },
     { label: '設為大標題', onClick: () => setLevel(1) },
     { label: '設為中標題', onClick: () => setLevel(2) },
@@ -416,14 +445,32 @@ export default function VnsEditor(props: {
     { label: '全選', onClick: () => editor.chain().focus().selectAll().run() },
   ];
   const font = settings.scriptFontFamily.trim() ? `${settings.scriptFontFamily}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
+  // 問題按鈕：跳到游標後面的下一個紅線（最後一個之後回到第一個），把那段選起來
+  const problems = vnsProblems(editor.state);
+  const nextProblem = () => {
+    const at = editor.state.selection.from;
+    const p = problems.find((x) => x.from > at) ?? problems[0];
+    if (p) editor.chain().focus().setTextSelection({ from: p.from, to: p.to }).scrollIntoView().run();
+  };
+  const problemTip = problems.length
+    ? [...problems.slice(0, 8).map((p) => `第 ${p.line} 行：${p.message}`), ...(problems.length > 8 ? [`…還有 ${problems.length - 8} 個`] : []), '', '點一下跳到下一個問題'].join('\n')
+    : '這個劇本沒有紅線';
   return (
     <div className="script-editor vns-editor">
       <div className="script-editor-main">
+        <div className="vns-toolbar" onMouseDown={(e) => e.preventDefault()}>
+          <button type="button" title="從第一行開始預覽（要從某一行開始：滑鼠移到行號左邊點小箭頭，或按 F5 從游標那一行）" onClick={() => openPreview(0)}><Icon icon="play" /> 預覽</button>
+          <button type="button" className={`vns-problems-btn ${problems.length ? 'has' : 'none'}`} title={problemTip} onClick={nextProblem}>
+            <Icon icon={problems.length ? 'warning' : 'check'} /> {problems.length ? `${problems.length} 個問題` : '沒有問題'}
+          </button>
+        </div>
         <ChangeBar markKey={props.fileId} />
         <div
           className="vns-scroll"
           ref={scrollRef}
-          onScroll={onScroll}
+          onScroll={() => (onScroll(), setHoverLine(null))}
+          onMouseMove={trackLine}
+          onMouseLeave={() => setHoverLine(null)}
           style={{ fontFamily: font, fontSize: textPx(settings, 'scriptFontSize') }}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY }))}
           onMouseDown={(e) => (e.target as HTMLElement).dataset.blank !== undefined && (e.preventDefault(), editor.commands.focus('end'))}
@@ -433,6 +480,18 @@ export default function VnsEditor(props: {
           <div className="vns-scroll-row" data-blank>
             <div className="vns-doc-col" data-blank>
               <EditorContent editor={editor} />
+              {hoverLine && (
+                <button
+                  type="button"
+                  className="vns-line-play"
+                  style={{ top: hoverLine.top, height: hoverLine.height }}
+                  title={`從第 ${hoverLine.index + 1} 行開始預覽`}
+                  onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())}
+                  onClick={() => openPreview(hoverLine.index)}
+                >
+                  <Icon icon="play" />
+                </button>
+              )}
             </div>
             {headings.length > 0 && (
               <div className="vns-outline-slot" onContextMenu={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
@@ -449,6 +508,7 @@ export default function VnsEditor(props: {
         <VnsCompletionPopup editor={editor} />
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
+      {preview && <ScriptPreview text={preview.text} startLine={preview.startLine} onClose={() => (setPreview(null), editor.commands.focus())} />}
     </div>
   );
 }

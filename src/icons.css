@@ -1,4 +1,6 @@
 .codicon-files::before { content: "\eaf0"; }
+.codicon-play::before { content: "\eb2c"; }
+.codicon-check::before { content: "\eab2"; }
 .codicon-text-size::before { content: "\eb69"; }
 .codicon-person::before { content: "\ea67"; }
 .codicon-globe::before { content: "\eb01"; }

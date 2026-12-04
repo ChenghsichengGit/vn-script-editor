@@ -379,7 +379,7 @@ export default function ParamLineInput({ value, onChange, suggest, className, pl
     <>
       <div
         ref={hostRef}
-        className={`chip-line${empty ? ' empty' : ''}${className ? ' ' + className : ''}`}
+        className={`chip-line${empty ? ' chip-line-empty' : ''}${className ? ' ' + className : ''}`}
         onMouseDown={(e) => {
           // 點到外框的空白（不是字）：游標放到最後
           if (e.target !== e.currentTarget) return;

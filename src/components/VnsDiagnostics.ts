@@ -1,7 +1,7 @@
 // 劇本行尾的參數提示（灰色小標籤）和問題紅線；一個區塊就是一行
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { checkScript, missingHint, onScriptDataChange } from '../scriptLanguage';
 import { lineOf } from '../vnsDoc';
@@ -56,8 +56,13 @@ function hintWidget(label: string, more: number) {
   };
 }
 
-function compute(doc: PMNode): DecorationSet {
+// 一個紅線問題：編輯器裡的位置（from～to）、第幾行（1 起算）、說明
+export type VnsProblem = { from: number; to: number; line: number; message: string };
+type DiagState = { decos: DecorationSet; problems: VnsProblem[] };
+
+function compute(doc: PMNode): DiagState {
   const decos: Decoration[] = [];
+  const problems: VnsProblem[] = [];
   const lines: string[] = [];
   const blocks: { node: PMNode; start: number }[] = [];
   doc.forEach((node, start) => {
@@ -91,17 +96,24 @@ function compute(doc: PMNode): DecorationSet {
       from = Math.min(from, body - 1);
       to = from + 1;
     }
-    if (body === 0 || from < 0 || to > body) {
+    const whole = () => {
       decos.push(Decoration.node(b.start, b.start + b.node.nodeSize, attrs));
+      problems.push({ from: b.start + 1, to: b.start + 1 + b.node.content.size, line: p.line, message: p.message });
+    };
+    if (body === 0 || from < 0 || to > body) {
+      whole();
       continue;
     }
     const a = b.start + 1 + columnToOffset(parts, from, false);
     const z = b.start + 1 + columnToOffset(parts, to, true);
-    if (z > a) decos.push(Decoration.inline(a, z, attrs));
-    else decos.push(Decoration.node(b.start, b.start + b.node.nodeSize, attrs));
+    if (z > a) decos.push(Decoration.inline(a, z, attrs)), problems.push({ from: a, to: z, line: p.line, message: p.message });
+    else whole();
   }
-  return DecorationSet.create(doc, decos);
+  return { decos: DecorationSet.create(doc, decos), problems: problems.sort((a, b) => a.from - b.from) };
 }
+
+// 目前的紅線問題（照位置排好）：劇本上方的「問題」按鈕用
+export const vnsProblems = (state: EditorState): VnsProblem[] => (key.getState(state) as DiagState | undefined)?.problems ?? [];
 
 export const VnsDiagnostics = Extension.create({
   name: 'vnsDiagnostics',
@@ -113,7 +125,7 @@ export const VnsDiagnostics = Extension.create({
           init: (_, state) => compute(state.doc),
           apply: (tr, old, _o, state) => (tr.docChanged || tr.getMeta(key) ? compute(state.doc) : old),
         },
-        props: { decorations: (state) => key.getState(state) },
+        props: { decorations: (state) => (key.getState(state) as DiagState).decos },
         view: (view) => {
           const off = onScriptDataChange(() => {
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
