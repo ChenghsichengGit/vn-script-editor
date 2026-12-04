@@ -9,7 +9,7 @@ import { Extension, Node } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
 import { RubyNode, promptRuby } from './RubyMark';
 import { blockOf, docToVns, isCommandText, isCommentText, lineOf, vnsToDoc } from '../vnsDoc';
 import { onScriptDataChange, registerScriptView } from '../scriptLanguage';
@@ -284,6 +284,28 @@ const parseSlice = (editor: Editor, text: string) => {
   return new Slice(Fragment.fromArray(nodes), 1, 1);
 };
 
+// 沒選取時 Ctrl+X：剪下整行（原文＋換行）；剪下的字記在這裡，貼上時是同一段就整行插在游標那一行前面
+let lineClip: string | null = null;
+function cutLine(view: EditorView) {
+  const { state } = view;
+  const { doc, selection } = state;
+  const index = selection.$from.index(0);
+  const node = doc.child(index);
+  let start = 0;
+  for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
+  const text = `${lineOf(node)}\n`;
+  lineClip = text;
+  void navigator.clipboard.writeText(text).catch(() => undefined);
+  if (doc.childCount === 1) {
+    view.dispatch(state.tr.replaceWith(0, doc.content.size, state.schema.nodes.paragraph.create()).scrollIntoView());
+    return;
+  }
+  const tr = state.tr.delete(start, start + node.nodeSize);
+  // 游標放到下一行的開頭；剪的是最後一行就放到上一行開頭
+  const at = index < doc.childCount - 1 ? start + 1 : start - doc.child(index - 1).nodeSize + 1;
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at)).scrollIntoView());
+}
+
 export default function VnsEditor(props: {
   fileId: string;
   text: string;
@@ -374,7 +396,19 @@ export default function VnsEditor(props: {
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData('text/plain');
         if (text == null || !editorRef.current) return false;
+        if (lineClip !== null && text.replace(/\r\n/g, '\n') === lineClip && view.state.selection.empty) {
+          // 剛剛整行剪下的：整行插在游標那一行前面，游標留在原本那一行
+          const at = view.state.selection.$from.before(1);
+          view.dispatch(view.state.tr.insert(at, parseSlice(editorRef.current, lineClip.slice(0, -1)).content).scrollIntoView());
+          return true;
+        }
         view.dispatch(view.state.tr.replaceSelection(parseSlice(editorRef.current, text)).scrollIntoView());
+        return true;
+      },
+      handleKeyDown: (view, e) => {
+        if (e.key.toLowerCase() !== 'x' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !view.state.selection.empty) return false;
+        e.preventDefault();
+        cutLine(view);
         return true;
       },
       clipboardTextSerializer: (slice) => {
