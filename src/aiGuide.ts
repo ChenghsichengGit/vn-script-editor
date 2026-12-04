@@ -123,7 +123,7 @@ export function buildAiGuide(projectName: string, cards: Record<CardSectionId, C
   line('  #fade default [color] [time:int=0] ：淡到指定顏色');
   line('  ```');
   line('- 說明的寫法：字後面緊接冒號（`in：淡入`）是那個字的說明；`[ ]` 裡冒號後面（`[time:int?：漸變時間]`）是參數說明；冒號前面有空格（` ：淡到指定顏色`）是整行用法的說明。補齊清單和行尾提示會顯示這些說明。');
-  line('- 參數寫法：`[名字]` 從清單選；`[time:int]` 整數、`[x:float]` 小數、`[t:text]`（或 `[t:string]`）文字、`[b:bool]` 只能填 true 或 false；`[time:int=0]`、`[note?]` 可以不填；`in/out` 或 `in|out` 只能選其中一個；其他字照抄。');
+  line('- 參數寫法：`[名字]` 從清單選；`[time:int]` 整數、`[x:float]` 小數、`[t:text]`（或 `[t:string]`）文字、`[b:bool]` 只能填 true 或 false、`[c:color]` 顏色（white、black、gray、red、orange、yellow、green、cyan、blue、purple、magenta、pink、brown、transparent，或色號 `#f80`、`#ff8800`、`#ff880080`；`#` 標籤裡的色號不寫 `#`，例如 `#tint ff8800`，因為 ink 會把 `#` 當成新標籤）；`[time:int=0]`、`[note?]` 可以不填；`in/out` 或 `in|out` 只能選其中一個；其他字照抄。');
   line('- 選項寫法 `< >`：放在參數後面，劇本裡可以不寫、順序不限、每個最多一次。`<nowait>` 是開關（寫了就有）；`<in:cut/fade>` 在劇本裡寫成 `in:cut` 或 `in:fade`；`<dur:float>` 寫成 `dur:1.5`（類型同 `[ ]`）；冒號後面不是類型、也沒有 / 的是說明，例如 `<nowait:不等演出結束>`；值或類型後面再一個冒號也是說明，例如 `<in:cut/fade:轉場方式>`；只有一個值可選時寫成 `<mode:fast/>`。');
   line('- `[參數]` 可以選的值：指令卡上同名的欄位（一行一個選項，`in：淡入` 冒號後面是說明），沒有的話用上面「固定欄位」裡設成那個指令參數的內容。');  line();
   line('## 目前的指令');

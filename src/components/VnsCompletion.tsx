@@ -189,6 +189,7 @@ export function VnsCompletionPopup({ editor }: { editor: Editor | null }) {
             onMouseDown={(e) => (e.preventDefault(), acceptCompletion(editor, i))}
           >
             {item.kind === 'category' && <span className={`vns-complete-dot vns-card-chip vns-chip-${item.color ?? 'none'}`} />}
+            {item.swatch && <span className="vns-color-swatch" style={{ background: item.swatch }} />}
             <span className={`vns-complete-label ${item.kind}`}>{item.display ?? item.label}</span>
             {item.sub && <span className="vns-complete-sub">{item.sub}</span>}
             {item.detail && <span className="vns-complete-detail">{item.detail}</span>}

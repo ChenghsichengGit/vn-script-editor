@@ -8,7 +8,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
-import { ScriptChip, chipClass, displayNameFixes, onScriptDataChange, scriptChips } from '../scriptLanguage';
+import { ScriptChip, chipClass, colorSpots, displayNameFixes, onScriptDataChange, scriptChips } from '../scriptLanguage';
 import { imageSrc } from '../images';
 import { getCompletion, openReplaceCompletion } from './VnsCompletion';
 import { liveSelection } from './ParamLineInput';
@@ -18,7 +18,9 @@ const CHIP_BLOCKS = new Set(['vnsCommand', 'paragraph', 'heading']); // 註解�
 // 區塊的文字：標音（一個節點）算一個字，位置才對得上
 export const blockText = (node: PMNode) => node.textBetween(0, node.content.size, undefined, '￼');
 // openAt：雙擊打開、正在顯示原文的那一個（標籤的起點；null = 沒有）
-type ChipState = { chips: Chip[]; set: DecorationSet; openAt: number | null; sig: string };
+// swatches：color 類型的值前面的小色塊
+type Swatch = { pos: number; css: string };
+type ChipState = { chips: Chip[]; swatches: Swatch[]; set: DecorationSet; openAt: number | null; sig: string };
 type Meta = { openAt: number | null } | 'refresh' | 'fix';
 
 const key = new PluginKey<ChipState>('vnsAssetChips');
@@ -30,6 +32,21 @@ function findChips(doc: PMNode): Chip[] {
     for (const c of scriptChips(blockText(node))) out.push({ from: offset + 1 + c.start, to: offset + 1 + c.end, chip: c });
   });
   return out;
+}
+function findSwatches(doc: PMNode): Swatch[] {
+  const out: Swatch[] = [];
+  doc.forEach((node, offset) => {
+    if (node.type.name !== 'vnsCommand' && node.type.name !== 'paragraph') return;
+    for (const s of colorSpots(blockText(node))) out.push({ pos: offset + 1 + s.start, css: s.css });
+  });
+  return out;
+}
+function swatchWidget(css: string) {
+  const el = document.createElement('span');
+  el.className = 'vns-color-swatch';
+  el.style.background = css;
+  el.contentEditable = 'false';
+  return el;
 }
 
 const touches = (c: Chip, from: number, to: number) => from <= c.to && to >= c.from;
@@ -79,10 +96,10 @@ function chipWidget(chip: Chip, selected: boolean) {
   };
 }
 
-function build(state: EditorState, chips: Chip[], openAt: number | null): ChipState {
+function build(state: EditorState, chips: Chip[], swatches: Swatch[], openAt: number | null): ChipState {
   const { from, to } = state.selection;
   const open = openAt !== null && chips.find((c) => c.from === openAt && touches(c, from, to));
-  const decos: Decoration[] = [];
+  const decos: Decoration[] = swatches.map((s) => Decoration.widget(s.pos, () => swatchWidget(s.css), { side: -1, ignoreSelection: true, key: `sw${s.css}` }));
   const sig: string[] = [];
   for (const c of chips) {
     if (c === open) {
@@ -102,7 +119,7 @@ function build(state: EditorState, chips: Chip[], openAt: number | null): ChipSt
       }),
     );
   }
-  return { chips, openAt: open ? open.from : null, set: DecorationSet.create(state.doc, decos), sig: sig.join('') };
+  return { chips, swatches, openAt: open ? open.from : null, set: DecorationSet.create(state.doc, decos), sig: sig.join('') };
 }
 
 // 游標跑進關著的標籤中間（左右鍵、點擊）：移到標籤的邊上，往哪邊走就移到哪邊
@@ -265,14 +282,14 @@ export const VnsAssetChips = Extension.create({
       new Plugin<ChipState>({
         key,
         state: {
-          init: (_, state) => build(state, findChips(state.doc), null),
+          init: (_, state) => build(state, findChips(state.doc), findSwatches(state.doc), null),
           apply: (tr, old, _o, state) => {
             const meta = tr.getMeta(key) as Meta | undefined;
             let openAt = old.openAt === null ? null : tr.mapping.map(old.openAt);
             if (meta && typeof meta === 'object') openAt = meta.openAt;
-            if (tr.docChanged || meta) return build(state, findChips(state.doc), openAt);
+            if (tr.docChanged || meta) return build(state, findChips(state.doc), findSwatches(state.doc), openAt);
             if (!tr.selectionSet) return old;
-            const next = build(state, old.chips, openAt);
+            const next = build(state, old.chips, old.swatches, openAt);
             return next.openAt === old.openAt && next.sig === old.sig ? old : next; // 開著的、反白的有變才重畫
           },
         },

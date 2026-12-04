@@ -9,7 +9,7 @@ import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset,
 
 export const LANGUAGE_ID = 'vns';
 
-type ParamType = 'int' | 'float' | 'text' | 'bool'; // 寫 string 等於 text
+type ParamType = 'int' | 'float' | 'text' | 'bool' | 'color'; // 寫 string 等於 text
 // 參數可以寫的類型（[time:int]）：清單和說明用
 export const PARAM_TYPES: { name: string; desc: string }[] = [
   { name: 'int', desc: '整數，例如 3、-1' },
@@ -17,8 +17,37 @@ export const PARAM_TYPES: { name: string; desc: string }[] = [
   { name: 'text', desc: '任何文字' },
   { name: 'string', desc: '任何文字（跟 text 一樣）' },
   { name: 'bool', desc: '只能填 true 或 false' },
+  { name: 'color', desc: '顏色：red、white… 或色號 #ff8800（# 標籤裡寫 ff8800）' },
 ];
-const TYPE_RE = 'int|float|text|string|bool';
+const TYPE_RE = 'int|float|text|string|bool|color';
+
+// color 類型可以填的顏色名稱（補齊清單列這些，旁邊附中文）
+export const COLOR_NAMES: { name: string; zh: string; css: string }[] = [
+  { name: 'white', zh: '白', css: '#ffffff' },
+  { name: 'black', zh: '黑', css: '#000000' },
+  { name: 'gray', zh: '灰', css: '#808080' },
+  { name: 'red', zh: '紅', css: '#ff0000' },
+  { name: 'orange', zh: '橘', css: '#ffa500' },
+  { name: 'yellow', zh: '黃', css: '#ffff00' },
+  { name: 'green', zh: '綠', css: '#008000' },
+  { name: 'cyan', zh: '青', css: '#00ffff' },
+  { name: 'blue', zh: '藍', css: '#0000ff' },
+  { name: 'purple', zh: '紫', css: '#800080' },
+  { name: 'magenta', zh: '洋紅', css: '#ff00ff' },
+  { name: 'pink', zh: '粉紅', css: '#ffc0cb' },
+  { name: 'brown', zh: '棕', css: '#a52a2a' },
+  { name: 'transparent', zh: '透明', css: 'transparent' },
+];
+// 顏色值 → CSS 顏色（不是顏色 = null）
+//   #RGB、#RRGGBB、#RRGGBBAA；不寫 # 的 6／8 碼也算（# 標籤裡的 # 會被 ink 當成新標籤，只能不寫）
+export function colorCss(word: string): string | null {
+  const named = COLOR_NAMES.find((c) => c.name === word);
+  if (named) return named.css;
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(word)) return word;
+  if (/^([0-9a-f]{6}|[0-9a-f]{8})$/i.test(word)) return `#${word}`;
+  return null;
+}
+const COLOR_HINT = '要填顏色名稱或 #色號';
 
 // 選項（用法裡的 < >）：可以不寫、順序不限、每個最多一次
 //   <nowait> 開關（flag）；<in:cut/fade> 寫成 in:cut、in:fade；<dur:float> 寫成 dur:1.5（類型同 [ ]，沒寫類型 = 任何字）
@@ -29,7 +58,7 @@ type Param =
   | { kind: 'literal'; text: string; desc?: string } // 固定字（in：淡入）
   | OptParam;
 // filter：打字時也比對這段（資源的顯示名稱）；display：清單上顯示的字（資源的顯示名稱；寫進去的還是 label）
-type Choice = { label: string; detail: string; filter?: string; display?: string; sub?: string }; // sub：display 旁邊的小字（寫入的名稱）
+type Choice = { label: string; detail: string; filter?: string; display?: string; sub?: string; swatch?: string }; // sub：display 旁邊的小字（寫入的名稱）；swatch：顏色（color 類型）
 
 interface Usage {
   params: Param[]; // 照順序的參數
@@ -287,9 +316,18 @@ const allowedValues = (u: Usage, name: string) => u.ownOptions.get(name)?.map((c
 // 這個參數什麼都可以填（沒有可選的值）；名稱寫入別的欄位、只是都還沒填的不算
 const anyValue = (u: Usage, name: string, list: string[]) => list.length === 0 && (u.ownOptions.has(name) || !missingValues.has(name));
 
-// 類型對不對：int 整數、float 數字、bool true/false；其他都可以（null = 還要看可選的值）
+// 類型對不對：int 整數、float 數字、bool true/false、color 顏色；其他都可以（null = 還要看可選的值）
 const typeOk = (type: ParamType | undefined, word: string): boolean | null =>
-  type === 'int' ? /^-?\d+$/.test(word) : type === 'float' ? /^-?\d+(\.\d+)?$/.test(word) : type === 'bool' ? word === 'true' || word === 'false' : null;
+  type === 'int'
+    ? /^-?\d+$/.test(word)
+    : type === 'float'
+      ? /^-?\d+(\.\d+)?$/.test(word)
+      : type === 'bool'
+        ? word === 'true' || word === 'false'
+        : type === 'color'
+          ? colorCss(word) !== null
+          : null;
+const colorChoices = (): Choice[] => COLOR_NAMES.map((c) => ({ label: c.name, detail: c.zh, swatch: c.css }));
 // 選項的值：in:cut → cut（不是這個選項 = null）
 const optionValue = (o: OptParam, word: string) => (o.flag ? null : word.startsWith(`${o.key}:`) ? word.slice(o.key.length + 1) : null);
 const optionOf = (u: Usage, word: string) => u.opts.find((o) => (o.flag ? word === o.key : word.startsWith(`${o.key}:`)));
@@ -317,7 +355,7 @@ function accepts(u: Usage, p: Param, word: string) {
     if (!v) return false;
     return p.values ? p.values.includes(v) : (typeOk(p.type, v) ?? true);
   }
-  if (p.type === 'bool') return word === 'true' || word === 'false';
+  if (p.type === 'bool' || p.type === 'color') return !!typeOk(p.type, word);
   if (typeOk(p.type, word) === false) return false;
   const list = allowedValues(u, p.name);
   return anyValue(u, p.name, list) || list.includes(word) || !!noteTarget(u, p, word); // 顯示名稱也算（之後會換成寫入的名稱）
@@ -406,6 +444,7 @@ function paramChoices(u: Usage, p: Param): Choice[] {
   if (p.kind === 'literal') return [{ label: p.text, detail: p.desc || u.description || u.format }];
   if (p.kind === 'option') return []; // 選項另外列（completionsAt）
   if (p.type === 'bool') return [{ label: 'true', detail: p.desc || '是' }, { label: 'false', detail: p.desc || '否' }];
+  if (p.type === 'color') return colorChoices();
   const values = u.ownOptions.get(p.name) ?? (paramValues.get(p.name) ?? []).map((v): Choice => (v.title ? { label: v.value, detail: v.source, filter: v.filter, display: v.title, sub: v.value } : { label: v.value, detail: v.source }));
   return values.length > 0 || p.def === undefined ? values : [{ label: p.def, detail: '預設值' }];
 }
@@ -456,6 +495,7 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
     // 選項：寫了兩次、值不對
     const opt = usages.map((u) => optionOf(u, bad.word)).find(Boolean);
     const twice = opt && usages.some((u) => prev.some((w) => optionOf(u, w)?.key === opt.key));
+    const color = usages.some((u) => { const p = slot(u); return p?.kind === 'ref' && p.type === 'color'; });
     const message = same
       ? `有 ${same.length} 個${same.every((h) => h.asset) ? '資源' : ''}叫「${bad.word}」，請從清單選`
       : missing
@@ -463,8 +503,10 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
         : twice
           ? `「${opt.key}」寫了兩次`
           : opt && !opt.flag
-            ? `「${opt.key}:」後面${opt.values ? `只能是 ${opt.values.join('／')}` : opt.type === 'int' ? '要填整數' : opt.type === 'float' ? '要填數字' : opt.type === 'bool' ? '只能是 true／false' : '要填值'}`
-            : '參數錯誤';
+            ? `「${opt.key}:」後面${opt.values ? `只能是 ${opt.values.join('／')}` : opt.type === 'int' ? '要填整數' : opt.type === 'float' ? '要填數字' : opt.type === 'bool' ? '只能是 true／false' : opt.type === 'color' ? COLOR_HINT : '要填值'}`
+            : color
+              ? COLOR_HINT
+              : '參數錯誤';
     return { message, start: bad.start, end: bad.start + bad.word.length };
   }
   const words = all;
@@ -536,6 +578,31 @@ function argChips(line: ParsedPart): ScriptChip[] {
     }
   });
   return out;
+}
+
+// 一行裡 color 類型的值：start 是值的第一個字（選項 tint:red 是 red 的位置），css 是顏色
+export function colorSpots(raw: string): { start: number; css: string }[] {
+  const text = codeOf(raw);
+  if (HEADING.test(text) || !lineKind(text)) return [];
+  return lineParts(raw).flatMap((line) => {
+    const cmd = findCommand(line.name);
+    if (!cmd) return [];
+    const re = /\S+/g;
+    re.lastIndex = line.indent + line.name.length;
+    const parts: { word: string; start: number }[] = [];
+    for (let m = re.exec(line.text); m; m = re.exec(line.text)) parts.push({ word: m[0], start: m.index });
+    const all = parts.map((p) => p.word);
+    const out: { start: number; css: string }[] = [];
+    parts.forEach((part, i) => {
+      for (const u of matchUsages(cmd, all.slice(0, i))) {
+        const p = slotAt(u, all, i);
+        const value = p?.kind === 'ref' && p.type === 'color' ? part.word : p?.kind === 'option' && p.type === 'color' ? optionValue(p, part.word) : null;
+        const css = value && colorCss(value);
+        if (css) return void out.push({ start: part.start + part.word.length - value.length, css });
+      }
+    });
+    return out;
+  });
 }
 
 // \名稱\：中間剛好是設定過的名稱才算，對不上的反斜線當一般文字
@@ -833,6 +900,7 @@ export type ScriptCompletion = {
   display?: string; // 清單上顯示的字（沒有 = label）
   sub?: string; // display 旁邊的小字
   color?: string; // 分類：區塊圖示的顏色
+  swatch?: string; // color 類型的值：CSS 顏色（清單上畫色塊）
   pick?: MarkPick; // 分類：選了之後列出這個分類的名稱
 };
 // \名稱\ 可以選的名稱；wrapped = 換掉整個方塊（插入的字含前後的 \）；section = 只列這個分類的
@@ -905,6 +973,10 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
     const typingOpt = left.find((o) => !o.flag && typing.startsWith(`${o.key}:`));
     if (typingOpt) {
       const more = left.length > 1 || u.params.length > pos;
+      if (typingOpt.type === 'color') {
+        for (const c of colorChoices()) add({ ...c, label: `${typingOpt.key}:${c.label}` }, more);
+        continue;
+      }
       const values = typingOpt.values ?? (typingOpt.type === 'bool' ? ['true', 'false'] : []);
       for (const v of values) add({ label: `${typingOpt.key}:${v}`, detail: typingOpt.desc ?? '' }, more);
       continue;
@@ -928,6 +1000,7 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
     ...(c.filter && { filterText: c.filter }),
     ...(c.display && { display: c.display }),
     ...(c.sub && { sub: c.sub }),
+    ...(c.swatch && { swatch: c.swatch }),
   }));
   return { from: before.length - typing.length, items };
 }
@@ -1156,10 +1229,14 @@ export const paramNameChoices = () => [...paramSources].map(([name, from]) => ({
 export const paramTypeChoices = () => PARAM_TYPES.map((t) => ({ label: t.name, detail: t.desc, insert: t.name }));
 
 export function bracketSuggest(value: string, caret: number) {
-  const open = value.lastIndexOf('[', caret - 1);
-  if (open < 0 || value.slice(open, caret).includes(']')) return null;
+  // 游標在 [ ] 或 < >（選項）裡：選項只列類型
+  const square = value.lastIndexOf('[', caret - 1);
+  const angle = value.lastIndexOf('<', caret - 1);
+  const option = angle > square;
+  const open = option ? angle : square;
+  if (open < 0 || /[\]>]/.test(value.slice(open, caret))) return null;
   const typing = value.slice(open + 1, caret);
-  // 打到 [名字: 之後：列出類型
+  // 打到 [名字: 或 <名字: 之後：列出類型
   const typed = /^[^\s:=?：]+:([a-z]*)$/.exec(typing);
   if (typed) {
     const start = caret - typed[1].length;
@@ -1167,7 +1244,7 @@ export function bracketSuggest(value: string, caret: number) {
     const items = PARAM_TYPES.filter((t) => t.name.startsWith(typed[1])).map((t) => ({ label: t.name, detail: t.desc, insert: t.name }));
     return { items, from: start, to: end };
   }
-  if (/[\s:=?]/.test(typing)) return null; // 已經在打預設值或說明了
+  if (option || /[\s:=?]/.test(typing)) return null; // 已經在打預設值或說明了
   const to = value[caret] === ']' ? caret + 1 : caret;
   const items = [...paramSources]
     .filter(([name]) => name.includes(typing))
