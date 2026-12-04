@@ -115,6 +115,9 @@ function build(state: EditorState, parts: BracketPart[], openAt: number | null, 
       }),
     );
   }
+  // < > 選項整段不換行（輸入框太窄時，換行只換在選項和選項之間）
+  const text = state.doc.textContent;
+  for (const m of text.matchAll(/<[^<>\n]*>/g)) decos.push(Decoration.inline(m.index!, m.index! + m[0].length, { class: 'param-opt' }));
   return { parts, openAt: open ? open.from : null, set: DecorationSet.create(state.doc, decos), sig: sig.join('') };
 }
 

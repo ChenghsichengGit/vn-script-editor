@@ -445,7 +445,9 @@ body.dragging, body.dragging * { user-select: none; }
 /* 指令卡格式的單行編輯器（ParamLineInput）：[參數] 畫成一整塊的標籤 */
 .chip-line { cursor: text; min-width: 0; }
 .usage-row .usage-input.chip-line { min-width: 10em; } /* 跟原本的輸入框一樣，不要被擠到看不見 */
-.chip-line .param-line-editor { outline: none; white-space: pre; overflow: hidden; min-height: 1.4em; }
+/* 太長時換行顯示（還是同一行）；[參數] 方塊和 < > 選項不從中間切開 */
+.chip-line .param-line-editor { outline: none; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; min-height: 1.4em; }
+.chip-line .param-opt { white-space: nowrap; }
 .chip-line.chip-line-empty .param-line-editor::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--text-placeholder); font-style: italic; font-weight: normal; }
 .chip-line .param-chip-raw { display: none; }
 .chip-line .param-chip-open { background: var(--asset-chip-bg); border-radius: 3px; text-decoration: underline dotted; text-underline-offset: 3px; }
