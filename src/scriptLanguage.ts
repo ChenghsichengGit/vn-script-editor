@@ -5,7 +5,7 @@ import { COMMANDS_ID, sectionDef, sectionMeta } from './sections';
 import { rubyProblems } from './ruby';
 import { openCardById } from './cardLinks';
 import { CommandPart, TAG, commandParts, commandPrefixes, isTagName, lineKind, prefixOfName, setCommandPrefixes } from './commandSyntax';
-import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset, openAsset, placeTitles } from './assets';
+import { ASSET_DIR, Asset, AssetTree, assetScriptTitle, assetsByNote, findAsset, folderNote, openAsset, placeTitles } from './assets';
 
 export const LANGUAGE_ID = 'vns';
 
@@ -51,7 +51,8 @@ const COLOR_HINT = '要填顏色名稱或 #色號';
 
 // 選項（用法裡的 < >）：可以不寫、順序不限、每個最多一次
 //   <nowait> 開關（flag）；<in:cut/fade> 寫成 in:cut、in:fade；<dur:float> 寫成 dur:1.5（類型同 [ ]，沒寫類型 = 任何字）
-type OptParam = { kind: 'option'; key: string; flag: boolean; values?: string[]; type?: ParamType; desc?: string };
+//   <face:[表情]> 寫成 face:微笑，可以填的值跟 [表情] 一樣（ref）
+type OptParam = { kind: 'option'; key: string; flag: boolean; values?: string[]; type?: ParamType; ref?: string; desc?: string };
 type Param =
   | { kind: 'ref'; name: string; type?: ParamType; optional: boolean; def?: string; desc?: string } // [名字]、[time:int=0]、[time:int?：說明]
   | { kind: 'choice'; options: string[] } // in|out
@@ -66,6 +67,7 @@ interface Usage {
   format: string; // 去掉說明的格式，顯示在補齊清單旁邊
   description: string;
   ownOptions: Map<string, Choice[]>; // 指令卡上和參數同名的欄位列出的選項（參數名稱 → 選項）
+  paths: Map<string, string>; // 指令卡上和參數同名的欄位寫的是資料夾路徑（資源/角色/{角色}/**/表情）：值 = 那些資料夾裡的檔名
 }
 
 type Command = { name: string; usages: Usage[]; description: string; cardId: string }; // name 含開頭符號，例如 #speaker、@fade；cardId：寫這個指令的（第一張）指令卡
@@ -79,6 +81,7 @@ let cardRefs = new Map<string, CardRef>(); // 劇本裡可以寫成 \名稱\ 的
 let paramValues = new Map<string, ParamValue[]>(); // 參數名稱 → 可選的值
 let paramSources = new Map<string, string[]>(); // 參數名稱 → 在欄位設定裡是哪個區塊的哪個欄位（例如「角色的名稱」）
 let assetCategoryNames = new Set<string>(); // 資源類別（也是參數名稱）
+let assetTree: AssetTree = { exists: false, categories: [] };
 let missingValues = new Map<string, Map<string, string>>(); // 名稱寫入別的欄位、那個欄位還沒填的卡：參數名稱 → 卡片名稱 → 欄位名稱
 
 const fieldOf = (card: Card, key: string) => card.fields.find((f) => f.key === key)?.value.trim() ?? '';
@@ -126,6 +129,8 @@ function parseOption(inner: string): OptParam | null {
   const first = rest[0].trim();
   const after = rest.slice(1).join('：').trim() || undefined; // 第二個冒號後面的說明
   if (new RegExp(`^(${TYPE_RE})$`).test(first)) return { kind: 'option', key, flag: false, type: (first === 'string' ? 'text' : first) as ParamType, desc: after };
+  const ref = /^\[([^\[\]]+)\]$/.exec(first);
+  if (ref) return { kind: 'option', key, flag: false, ref: ref[1].trim(), desc: after };
   if (/[|/]/.test(first)) return { kind: 'option', key, flag: false, values: first.split(/[|/]/).map((v) => v.trim()).filter(Boolean), desc: after };
   return { kind: 'option', key, flag: true, desc: rest.join('：').trim() || undefined };
 }
@@ -133,7 +138,7 @@ function parseOption(inner: string): OptParam | null {
 function paramLabel(p: Param) {
   if (p.kind === 'choice') return p.options.join('/');
   if (p.kind === 'literal') return p.text;
-  if (p.kind === 'option') return p.flag ? p.key : `${p.key}:${p.values ? p.values.join('/') : p.type}`;
+  if (p.kind === 'option') return p.flag ? p.key : `${p.key}:${p.values ? p.values.join('/') : p.ref ? `[${p.ref}]` : p.type}`;
   const core = [p.type, p.desc || p.name].filter(Boolean).join(' ');
   return p.optional ? `[${core}]` : core;
 }
@@ -205,13 +210,17 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
       if (!prefix || name.length <= prefix.length) continue;
       prefixes.add(prefix);
       const ownOptions = new Map<string, Choice[]>();
-      for (const p of params) {
-        const field = p.kind === 'ref' && card.fields.find((f) => f.key === p.name && f.value.trim());
-        if (field) ownOptions.set(field.key, parseOptions(field.value));
+      const paths = new Map<string, string>();
+      const refNames = [...params.flatMap((p) => (p.kind === 'ref' ? [p.name] : [])), ...opts.flatMap((o) => (o.ref ? [o.ref] : []))];
+      for (const ref of refNames) {
+        const field = card.fields.find((f) => f.key === ref && f.value.trim());
+        if (!field) continue;
+        if (isAssetPath(field.value)) paths.set(field.key, field.value.trim());
+        else ownOptions.set(field.key, parseOptions(field.value));
       }
       const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description, cardId: card.id }).get(name)!;
       cmd.description ||= description;
-      if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, opts, format, description: desc, ownOptions });
+      if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, opts, format, description: desc, ownOptions, paths });
     }
   }
   commands = [...byName.values()];
@@ -278,6 +287,7 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     addSource(category.name, `${ASSET_DIR}／${placeTitles({ category: category.name, folder: '' })[0]}`);
   }
   assetCategoryNames = new Set(assets.categories.map((c) => c.name));
+  assetTree = assets;
   for (const model of monaco.editor.getModels()) refresh(model);
   for (const cb of [...dataListeners]) cb();
 }
@@ -346,24 +356,114 @@ const slotAt = (u: Usage, words: string[], i: number) => slotsOf(u, words.slice(
 const positionalCount = (u: Usage, words: string[]) => words.filter((w) => !optionOf(u, w)).length;
 const unusedOptions = (u: Usage, words: string[]) => u.opts.filter((o) => !words.some((w) => optionOf(u, w) === o));
 
-function accepts(u: Usage, p: Param, word: string) {
+// ── 欄位寫資料夾路徑：值 = 那些資料夾裡的檔名 ──
+//   資源/角色/{角色}/**/表情：{角色} 換成同一行 [角色]（或 <x:[角色]>、<角色:…>）填的值，沒填 = 任何幾層資料夾（可以沒有）
+//   * = 任何一層資料夾，** = 任何幾層（可以沒有）；資料夾名稱、資料夾的備註名稱都可以對
+const isAssetPath = (value: string) => !/\n/.test(value.trim()) && value.trim().startsWith(`${ASSET_DIR}/`);
+// 這一行裡，參數 name 填的值（沒填 = undefined）
+function lineValueOf(u: Usage, line: string[], name: string): string | undefined {
+  const slots = slotsOf(u, line);
+  for (let i = 0; i < line.length; i++) {
+    const p = slots[i];
+    if (p?.kind === 'ref' && p.name === name) return line[i];
+    if (p?.kind === 'option' && (p.ref === name || p.key === name)) return optionValue(p, line[i]) ?? undefined;
+  }
+  return undefined;
+}
+type PathSeg = { kind: 'name'; names: Set<string> } | { kind: 'any' } | { kind: 'deep' };
+// 路徑裡 {角色} 對到的值：寫的字，加上那張設定卡的名稱（劇本寫 momoka、資料夾叫 桃花）
+function valueNames(param: string, value: string) {
+  const names = new Set([value]);
+  for (const v of paramValues.get(param) ?? []) if (v.value === value && v.title) names.add(v.title);
+  return names;
+}
+function pathSegs(u: Usage, pattern: string, line: string[]): { segs: PathSeg[]; filled: string[] } {
+  const filled: string[] = [];
+  const segs = pattern
+    .split('/')
+    .slice(1)
+    .filter(Boolean)
+    .map((s): PathSeg => {
+      if (s === '**') return { kind: 'deep' };
+      if (s === '*') return { kind: 'any' };
+      const ph = /^\{(.+)\}$/.exec(s);
+      if (!ph) return { kind: 'name', names: new Set([s]) };
+      const value = lineValueOf(u, line, ph[1].trim());
+      if (value === undefined) return { kind: 'deep' }; // 沒填：任何幾層（沒有服裝那一層也算）
+      filled.push(value);
+      return { kind: 'name', names: valueNames(ph[1].trim(), value) };
+    });
+  return { segs, filled };
+}
+// dirs：類別＋資料夾（資源/角色/桃花/表情 → [角色, 桃花, 表情]）
+function inPath(segs: PathSeg[], dirs: string[]) {
+  const ok = (seg: PathSeg, i: number) =>
+    seg.kind !== 'name' || seg.names.has(dirs[i]) || seg.names.has(folderNote([ASSET_DIR, ...dirs.slice(0, i + 1)].join('/')));
+  const match = (pi: number, di: number): boolean =>
+    pi === segs.length
+      ? di === dirs.length
+      : segs[pi].kind === 'deep'
+        ? match(pi + 1, di) || (di < dirs.length && match(pi, di + 1))
+        : di < dirs.length && ok(segs[pi], di) && match(pi + 1, di + 1);
+  return match(0, 0);
+}
+// 參數 name 照路徑可以填的檔名；路徑最後是 / = 列資料夾名稱（例如服裝：資源/角色/{角色}/*/）
+//   null = 這個參數不是路徑；空的 = 找不到資料夾或沒有檔案（不檢查）
+function pathChoices(u: Usage, name: string, line: string[]): { choices: Choice[]; filled: string[] } | null {
+  const pattern = u.paths.get(name);
+  if (!pattern) return null;
+  const folders = pattern.endsWith('/');
+  const { segs, filled } = pathSegs(u, pattern, line);
+  const seen = new Map<string, Choice>();
+  const dirsOf = (category: string, folder: string) => [category, ...folder.split('/').filter(Boolean)];
+  for (const c of assetTree.categories) {
+    if (folders) {
+      for (const f of c.folders) {
+        const dirs = dirsOf(c.name, f);
+        const label = dirs[dirs.length - 1];
+        if (!seen.has(label) && inPath(segs, dirs)) seen.set(label, { label, detail: [ASSET_DIR, ...placeTitles({ category: c.name, folder: f })].join('／') });
+      }
+      continue;
+    }
+    for (const a of c.assets)
+      if (!seen.has(a.label) && inPath(segs, dirsOf(a.category, a.folder)))
+        seen.set(a.label, { label: a.label, detail: [ASSET_DIR, ...placeTitles(a)].join('／'), ...(a.note && { sub: a.note }) });
+  }
+  return { choices: [...seen.values()], filled };
+}
+// 值對不對（路徑參數）：null = 不是路徑參數
+function pathOk(u: Usage, name: string, word: string, line: string[]): boolean | null {
+  const r = pathChoices(u, name, line);
+  return r && (r.choices.length === 0 || r.choices.some((c) => c.label === word));
+}
+
+// line：這一行的字（路徑參數要看同一行別的參數填了什麼；沒給 = 只看已知的）
+function accepts(u: Usage, p: Param, word: string, line: string[] = []) {
   if (p.kind === 'literal') return word === p.text;
   if (p.kind === 'choice') return p.options.includes(word);
   if (p.kind === 'option') {
     if (p.flag) return word === p.key;
     const v = optionValue(p, word);
     if (!v) return false;
+    if (p.ref) {
+      const ok = pathOk(u, p.ref, v, line);
+      if (ok !== null) return ok;
+      const list = allowedValues(u, p.ref);
+      return anyValue(u, p.ref, list) || list.includes(v);
+    }
     return p.values ? p.values.includes(v) : (typeOk(p.type, v) ?? true);
   }
   if (p.type === 'bool' || p.type === 'color') return !!typeOk(p.type, word);
   if (typeOk(p.type, word) === false) return false;
+  const byPath = pathOk(u, p.name, word, line);
+  if (byPath !== null) return byPath;
   const list = allowedValues(u, p.name);
   return anyValue(u, p.name, list) || list.includes(word) || !!noteTarget(u, p, word); // 顯示名稱也算（之後會換成寫入的名稱）
 }
 // 這個位置打的是顯示名稱：資源的顯示名稱，或名稱寫入別的欄位的設定卡名稱（紗季 → saki）；回傳符合的（可能不只一個）
 type NoteHit = { name: string; asset: boolean };
 function noteMatches(u: Usage, p: Param, word: string): NoteHit[] {
-  if (p.kind !== 'ref' || u.ownOptions.has(p.name)) return [];
+  if (p.kind !== 'ref' || u.ownOptions.has(p.name) || u.paths.has(p.name)) return [];
   const cards = (paramValues.get(p.name) ?? []).filter((v) => v.card && v.title === word).map((v) => ({ name: v.value, asset: false }));
   return [...assetsByNote(word, p.name).map((a) => ({ name: a.name, asset: true })), ...cards];
 }
@@ -437,16 +537,28 @@ export function paramValueSpots(raw: string, param: string, from: string): { sta
 const matchUsages = (cmd: Command, words: string[]) =>
   cmd.usages.filter((u) => {
     const slots = slotsOf(u, words);
-    return words.every((w, i) => slots[i] && accepts(u, slots[i]!, w));
+    return words.every((w, i) => slots[i] && accepts(u, slots[i]!, w, words));
   });
-function paramChoices(u: Usage, p: Param): Choice[] {
+function paramChoices(u: Usage, p: Param, line: string[] = []): Choice[] {
   if (p.kind === 'choice') return p.options.map((o) => ({ label: o, detail: '' }));
   if (p.kind === 'literal') return [{ label: p.text, detail: p.desc || u.description || u.format }];
   if (p.kind === 'option') return []; // 選項另外列（completionsAt）
   if (p.type === 'bool') return [{ label: 'true', detail: p.desc || '是' }, { label: 'false', detail: p.desc || '否' }];
   if (p.type === 'color') return colorChoices();
-  const values = u.ownOptions.get(p.name) ?? (paramValues.get(p.name) ?? []).map((v): Choice => (v.title ? { label: v.value, detail: v.source, filter: v.filter, display: v.title, sub: v.value } : { label: v.value, detail: v.source }));
-  return values.length > 0 || p.def === undefined ? values : [{ label: p.def, detail: '預設值' }];
+  const byPath = pathChoices(u, p.name, line);
+  if (byPath) return byPath.choices;
+  return refChoices(u, p.name, p.def);
+}
+// [名字] 可以選的值：指令卡上同名欄位列的、設定卡、資源；都沒有就列預設值
+function refChoices(u: Usage, name: string, def?: string): Choice[] {
+  const values = u.ownOptions.get(name) ?? (paramValues.get(name) ?? []).map((v): Choice => (v.title ? { label: v.value, detail: v.source, filter: v.filter, display: v.title, sub: v.value } : { label: v.value, detail: v.source }));
+  return values.length > 0 || def === undefined ? values : [{ label: def, detail: '預設值' }];
+}
+// 路徑參數的值不對：「桃花沒有「xxx」這個表情」（不是路徑參數 = null）
+function pathMessage(u: Usage, name: string, value: string, line: string[]) {
+  const r = pathChoices(u, name, line);
+  if (!r || r.choices.length === 0 || r.choices.some((c) => c.label === value)) return null;
+  return `${r.filled.join('／')}沒有「${value}」這個${name}`;
 }
 
 export type ScriptProblem = { line: number; startColumn: number; endColumn: number; message: string };
@@ -481,7 +593,7 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
   const bad = parts.find((part, i) =>
     !matchUsages(cmd, all.slice(0, i)).some((u) => {
       const p = slotAt(u, all, i);
-      return p && accepts(u, p, part.word);
+      return p && accepts(u, p, part.word, all);
     }),
   );
   if (bad) {
@@ -496,14 +608,25 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
     const opt = usages.map((u) => optionOf(u, bad.word)).find(Boolean);
     const twice = opt && usages.some((u) => prev.some((w) => optionOf(u, w)?.key === opt.key));
     const color = usages.some((u) => { const p = slot(u); return p?.kind === 'ref' && p.type === 'color'; });
-    const message = same
+    // 路徑參數（資源/角色/{角色}/**/表情）：這個角色沒有這個表情
+    const byPath = usages
+      .map((u) => {
+        const p = slot(u);
+        if (p?.kind === 'ref') return pathMessage(u, p.name, bad.word, all);
+        const v = p?.kind === 'option' && p.ref ? optionValue(p, bad.word) : null;
+        return p?.kind === 'option' && p.ref && v ? pathMessage(u, p.ref, v, all) : null;
+      })
+      .find(Boolean);
+    const message = byPath
+      ? byPath
+      : same
       ? `有 ${same.length} 個${same.every((h) => h.asset) ? '資源' : ''}叫「${bad.word}」，請從清單選`
       : missing
         ? `「${bad.word}」還沒填${missing}`
         : twice
           ? `「${opt.key}」寫了兩次`
           : opt && !opt.flag
-            ? `「${opt.key}:」後面${opt.values ? `只能是 ${opt.values.join('／')}` : opt.type === 'int' ? '要填整數' : opt.type === 'float' ? '要填數字' : opt.type === 'bool' ? '只能是 true／false' : opt.type === 'color' ? COLOR_HINT : '要填值'}`
+            ? `「${opt.key}:」後面${opt.values ? `只能是 ${opt.values.join('／')}` : opt.ref ? `要從「${opt.ref}」的清單選` : opt.type === 'int' ? '要填整數' : opt.type === 'float' ? '要填數字' : opt.type === 'bool' ? '只能是 true／false' : opt.type === 'color' ? COLOR_HINT : '要填值'}`
             : color
               ? COLOR_HINT
               : '參數錯誤';
@@ -977,15 +1100,22 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
         for (const c of colorChoices()) add({ ...c, label: `${typingOpt.key}:${c.label}` }, more);
         continue;
       }
+      if (typingOpt.ref) {
+        const k = `${typingOpt.key}:`;
+        const choices = pathChoices(u, typingOpt.ref, done)?.choices ?? refChoices(u, typingOpt.ref);
+        for (const c of choices)
+          add({ ...c, label: k + c.label, ...(c.display && { display: k + c.display }), ...(c.filter && { filter: `${k}${c.label} ${c.filter}` }) }, more);
+        continue;
+      }
       const values = typingOpt.values ?? (typingOpt.type === 'bool' ? ['true', 'false'] : []);
       for (const v of values) add({ label: `${typingOpt.key}:${v}`, detail: typingOpt.desc ?? '' }, more);
       continue;
     }
-    if (p) for (const c of paramChoices(u, p)) add(c, u.params.length > pos + 1 || left.length > 0);
+    if (p) for (const c of paramChoices(u, p, done)) add(c, u.params.length > pos + 1 || left.length > 0);
     // 必填的都寫了：列出還沒用過的選項
     if (u.params.slice(pos).every((x) => x.kind === 'ref' && x.optional))
       for (const o of left) {
-        const detail = [o.desc, o.flag ? '' : o.values ? o.values.join('／') : o.type].filter(Boolean).join('　') || '選項';
+        const detail = [o.desc, o.flag ? '' : o.values ? o.values.join('／') : o.ref ? `[${o.ref}]` : o.type].filter(Boolean).join('　') || '選項';
         if (o.flag) add({ label: o.key, detail }, left.length > 1 || u.params.length > pos);
         else add({ label: `${o.key}:`, detail }, true, true);
       }
