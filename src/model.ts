@@ -40,6 +40,7 @@ export interface SchemaField {
 }
 export interface SectionSchema {
   nameParam?: string;
+  nameValue?: string; // 名稱當指令參數時，寫進劇本的是哪個欄位的值（例如 英文名）；沒有 = 寫名稱本身。劇本裡照樣顯示名稱
   fields: SchemaField[];
 }
 export type Schemas = Record<CardSectionId, SectionSchema>;

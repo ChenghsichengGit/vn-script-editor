@@ -37,13 +37,15 @@ interface Usage {
 type Command = { name: string; usages: Usage[]; description: string; cardId: string }; // name 含開頭符號，例如 #speaker、@fade；cardId：寫這個指令的（第一張）指令卡
 // 設定卡：方塊點了要開哪張卡、畫什麼顏色（區塊圖示的顏色）；where = 「角色／桃花」，滑鼠提示用
 type CardRef = { section: CardSectionId; id: string; color?: string; where: string };
-type ParamValue = { value: string; source: string; title?: string; filter?: string; card?: CardRef }; // title：資源給人看的名稱（立繪_桃花_一般）；card：值是設定卡的名稱或欄位
+// title：給人看的名稱（資源：立繪_桃花_一般；名稱寫入別的欄位的設定卡：卡片名稱「紗季」，value 是 saki）；card：值是設定卡的名稱或欄位
+type ParamValue = { value: string; source: string; title?: string; filter?: string; card?: CardRef };
 
 let commands: Command[] = [];
 let cardRefs = new Map<string, CardRef>(); // 劇本裡可以寫成 \名稱\ 的名字 → 哪張卡
 let paramValues = new Map<string, ParamValue[]>(); // 參數名稱 → 可選的值
 let paramSources = new Map<string, string[]>(); // 參數名稱 → 在欄位設定裡是哪個區塊的哪個欄位（例如「角色的名稱」）
 let assetCategoryNames = new Set<string>(); // 資源類別（也是參數名稱）
+let missingValues = new Map<string, Map<string, string>>(); // 名稱寫入別的欄位、那個欄位還沒填的卡：參數名稱 → 卡片名稱 → 欄位名稱
 
 const fieldOf = (card: Card, key: string) => card.fields.find((f) => f.key === key)?.value.trim() ?? '';
 const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -167,10 +169,29 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     }
     paramValues.set(param, list);
   };
+  missingValues = new Map();
+  // 名稱當參數、但寫入的是別的欄位（例如英文名）：劇本裡寫 saki，畫面上顯示「紗季」
+  const collectNamed = (param: string, section: CardSectionId, field: string) => {
+    const list = paramValues.get(param) ?? [];
+    const missing = missingValues.get(param) ?? new Map<string, string>();
+    for (const card of cards[section] ?? []) {
+      const name = card.name.trim();
+      const value = fieldOf(card, field);
+      if (!value) {
+        if (name && !missing.has(name)) missing.set(name, field);
+        continue;
+      }
+      if (!list.some((v) => v.value === value))
+        list.push({ value, source: `${sectionMeta(section).title}／${card.name}`, title: name, filter: `${value} ${name}`, card: refOf(section, card) });
+    }
+    paramValues.set(param, list);
+    if (missing.size) missingValues.set(param, missing);
+  };
   for (const section of Object.keys(schemas) as CardSectionId[]) {
-    const { nameParam, fields } = schemas[section];
+    const { nameParam, nameValue, fields } = schemas[section];
     const title = sectionMeta(section).title;
-    if (nameParam) collect(nameParam, section, (card) => card.name.trim()), addSource(nameParam, `${title}的名稱`);
+    if (nameParam && nameValue) collectNamed(nameParam, section, nameValue), addSource(nameParam, `${title}的名稱（寫入「${nameValue}」）`);
+    else if (nameParam) collect(nameParam, section, (card) => card.name.trim()), addSource(nameParam, `${title}的名稱`);
     for (const field of fields) if (field.param) collect(field.param, section, (card) => fieldOf(card, field.key), field.key), addSource(field.param, `${title}的「${field.key}」`);
   }
   // \名稱\：所有設定卡的名稱，加上設成指令參數的欄位內容（只有一行的）；同名的以先找到的為準
@@ -228,6 +249,8 @@ function lineParts(raw: string): ParsedPart[] {
 const findCommand = (name: string) => commands.find((c) => c.name === name);
 
 const allowedValues = (u: Usage, name: string) => u.ownOptions.get(name)?.map((c) => c.label) ?? (paramValues.get(name) ?? []).map((v) => v.value);
+// 這個參數什麼都可以填（沒有可選的值）；名稱寫入別的欄位、只是都還沒填的不算
+const anyValue = (u: Usage, name: string, list: string[]) => list.length === 0 && (u.ownOptions.has(name) || !missingValues.has(name));
 
 function accepts(u: Usage, p: Param, word: string) {
   if (p.kind === 'literal') return word === p.text;
@@ -236,12 +259,18 @@ function accepts(u: Usage, p: Param, word: string) {
   if (p.type === 'float' && !/^-?\d+(\.\d+)?$/.test(word)) return false;
   if (p.type === 'bool') return word === 'true' || word === 'false';
   const list = allowedValues(u, p.name);
-  return list.length === 0 || list.includes(word) || !!noteTarget(u, p, word); // 資源的顯示名稱也算（之後會換成寫入的名稱）
+  return anyValue(u, p.name, list) || list.includes(word) || !!noteTarget(u, p, word); // 顯示名稱也算（之後會換成寫入的名稱）
 }
-// 這個位置是資源參數、打的是那個類別裡某個資源的顯示名稱：回傳符合的資源（可能不只一個）
-function noteMatches(u: Usage, p: Param, word: string): Asset[] {
+// 這個位置打的是顯示名稱：資源的顯示名稱，或名稱寫入別的欄位的設定卡名稱（紗季 → saki）；回傳符合的（可能不只一個）
+type NoteHit = { name: string; asset: boolean };
+function noteMatches(u: Usage, p: Param, word: string): NoteHit[] {
   if (p.kind !== 'ref' || u.ownOptions.has(p.name)) return [];
-  return assetsByNote(word, p.name);
+  const cards = (paramValues.get(p.name) ?? []).filter((v) => v.card && v.title === word).map((v) => ({ name: v.value, asset: false }));
+  return [...assetsByNote(word, p.name).map((a) => ({ name: a.name, asset: true })), ...cards];
+}
+// 名稱寫入別的欄位、但那張卡的欄位還沒填：回傳欄位名稱
+function missingValueOf(u: Usage, p: Param | undefined, word: string) {
+  return p?.kind === 'ref' && !u.ownOptions.has(p.name) ? missingValues.get(p.name)?.get(word) : undefined;
 }
 // 只有一個符合 = 可以換成它的寫入名稱
 function noteTarget(u: Usage, p: Param, word: string) {
@@ -249,12 +278,13 @@ function noteTarget(u: Usage, p: Param, word: string) {
   return hits.length === 1 ? hits[0] : null;
 }
 
-// 這一行裡寫成「顯示名稱」的資源參數 → 要換成寫入的名稱（start/end 是第幾個字，0 起算，end 不含）
-//   只換確定的：那個類別裡只有一個資源叫這個顯示名稱，而且這個字不是本來就合法的值
-export function displayNameFixes(raw: string): { start: number; end: number; name: string }[] {
-  return lineParts(raw).flatMap(partDisplayNameFixes);
+// 這一行裡寫成「顯示名稱」的參數 → 要換成寫入的名稱（start/end 是第幾個字，0 起算，end 不含）
+//   資源的顯示名稱、名稱寫入別的欄位的設定卡名稱；cardsOnly = 只換設定卡的（存欄位設定時一次換掉舊劇本用）
+//   只換確定的：只有一個叫這個顯示名稱，而且這個字不是本來就合法的值
+export function displayNameFixes(raw: string, cardsOnly = false): { start: number; end: number; name: string }[] {
+  return lineParts(raw).flatMap((line) => partDisplayNameFixes(line, cardsOnly));
 }
-function partDisplayNameFixes(line: ParsedPart): { start: number; end: number; name: string }[] {
+function partDisplayNameFixes(line: ParsedPart, cardsOnly: boolean): { start: number; end: number; name: string }[] {
   const { text } = line;
   const cmd = findCommand(line.name);
   if (!cmd) return [];
@@ -271,13 +301,36 @@ function partDisplayNameFixes(line: ParsedPart): { start: number; end: number; n
       if (!p) return false;
       if (p.kind !== 'ref') return accepts(u, p, word);
       const list = allowedValues(u, p.name);
-      return list.length === 0 || list.includes(word);
+      return anyValue(u, p.name, list) || list.includes(word);
     });
     const target = plain ? null : usages.map((u) => u.params[i] && noteTarget(u, u.params[i], word)).find(Boolean);
-    if (target) out.push({ start: m.index, end: m.index + word.length, name: target.name });
+    if (target && !(cardsOnly && target.asset)) out.push({ start: m.index, end: m.index + word.length, name: target.name });
     words.push(target ? target.name : word);
   }
   return out;
+}
+
+// 這一行裡，參數 [param] 的位置上寫的是 from 的地方（start/end 是第幾個字，0 起算，end 不含）
+//   名稱寫入的欄位改了值（saki → saki2）時，用來替換劇本；只看指令參數，台詞裡剛好有這個字不算
+export function paramValueSpots(raw: string, param: string, from: string): { start: number; end: number }[] {
+  return lineParts(raw).flatMap((line) => {
+    const cmd = findCommand(line.name);
+    if (!cmd) return [];
+    const re = /\S+/g;
+    re.lastIndex = line.indent + line.name.length;
+    const words: string[] = [];
+    const out: { start: number; end: number }[] = [];
+    for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
+      const i = words.length;
+      const here = (u: Usage) => {
+        const p = u.params[i];
+        return p?.kind === 'ref' && p.name === param && !u.ownOptions.has(param) && words.every((w, k) => u.params[k] && accepts(u, u.params[k], w));
+      };
+      if (m[0] === from && cmd.usages.some(here)) out.push({ start: m.index, end: m.index + m[0].length });
+      words.push(m[0]);
+    }
+    return out;
+  });
 }
 
 const matchUsages = (cmd: Command, words: string[]) =>
@@ -320,12 +373,17 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
   // 第一個對不上任何寫法的段落標「參數錯誤」（後面的不再檢查）；都對但還缺必填的參數，指令名稱標「缺少參數」
   const bad = parts.find((part, i) => !matchUsages(cmd, parts.slice(0, i).map((p) => p.word)).some((u) => u.params[i] && accepts(u, u.params[i], part.word)));
   if (bad) {
-    // 打的是顯示名稱，但同一類別裡有好幾個資源叫這個名稱：要從清單選
+    // 打的是顯示名稱，但有好幾個叫這個名稱：要從清單選；名稱寫入別的欄位、那張卡還沒填：提醒去填
     const i = parts.indexOf(bad);
-    const same = matchUsages(cmd, parts.slice(0, i).map((p) => p.word))
-      .map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word).length : 0))
-      .find((n) => n > 1);
-    return { message: same ? `有 ${same} 個資源叫「${bad.word}」，請從清單選` : '參數錯誤', start: bad.start, end: bad.start + bad.word.length };
+    const usages = matchUsages(cmd, parts.slice(0, i).map((p) => p.word));
+    const same = usages.map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word) : [])).find((hits) => hits.length > 1);
+    const missing = usages.map((u) => missingValueOf(u, u.params[i], bad.word)).find(Boolean);
+    const message = same
+      ? `有 ${same.length} 個${same.every((h) => h.asset) ? '資源' : ''}叫「${bad.word}」，請從清單選`
+      : missing
+        ? `「${bad.word}」還沒填${missing}`
+        : '參數錯誤';
+    return { message, start: bad.start, end: bad.start + bad.word.length };
   }
   const words = parts.map((p) => p.word);
   if (!matchUsages(cmd, words).some((u) => u.params.slice(words.length).every((p) => p.kind === 'ref' && p.optional)))
@@ -360,13 +418,14 @@ const assetChip = (start: number, end: number, a: Asset): ScriptChip => ({
   mark: false,
   open: () => openAsset(a.path),
 });
-const cardChip = (start: number, end: number, label: string, r: CardRef, mark: boolean): ScriptChip => ({
+// written：寫在檔案裡的字跟顯示的不一樣時（名稱寫入別的欄位：顯示 紗季、寫 saki），滑鼠提示標出來
+const cardChip = (start: number, end: number, label: string, r: CardRef, mark: boolean, written?: string): ScriptChip => ({
   kind: 'card',
   start,
   end,
   label,
   color: r.color,
-  tip: `${r.where}\n${CHIP_HINT}`,
+  tip: `${written ? `${written}\n` : ''}${r.where}\n${CHIP_HINT}`,
   key: `c${label}\u0000${r.id}\u0000${r.color}\u0000${r.where}\u0000${mark}`,
   mark,
   open: () => openCardById(r.section, r.id),
@@ -390,8 +449,8 @@ function argChips(line: ParsedPart): ScriptChip[] {
       if (p?.kind !== 'ref' || u.ownOptions.has(p.name)) continue;
       const asset = findAsset(p.name, part.word);
       if (asset) return void out.push(assetChip(part.start, end, asset));
-      const card = paramValues.get(p.name)?.find((v) => v.value === part.word)?.card;
-      if (card) return void out.push(cardChip(part.start, end, part.word, card, false));
+      const v = paramValues.get(p.name)?.find((v) => v.value === part.word && v.card);
+      if (v?.card) return void out.push(v.title ? cardChip(part.start, end, v.title, v.card, false, v.value) : cardChip(part.start, end, part.word, v.card, false));
     }
   });
   return out;

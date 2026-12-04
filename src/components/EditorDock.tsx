@@ -18,7 +18,6 @@ import 'dockview-react/dist/styles/dockview.css';
 import { Card, CardSectionId, Schemas, cardTabId, parseCardTab } from '../model';
 import ScriptEditor from './ScriptEditor';
 import VnsEditor from './VnsEditor';
-import { useSettings } from '../settings';
 import CardEditor from './CardEditor';
 import type { MemoryLinks } from './MemoryPanel';
 import { findTargetCard, scriptPath, targetIcon } from '../memories';
@@ -62,6 +61,7 @@ interface EditorCtxValue {
   tabIcon: (tabId: string) => IconDef | null;
   onFileChange: (id: string, text: string) => void;
   onCardChange: (section: CardSectionId, id: string, patch: Partial<Card>) => void;
+  onFieldDone: (section: CardSectionId, id: string, key: string) => void; // 游標離開某個欄位（改完了）
   onCursor: (pos: { line: number; column: number }) => void;
   openTab: (tabId: string) => void; // 打開（或切到）某個劇本或設定卡的分頁
 }
@@ -69,7 +69,6 @@ const EditorCtx = createContext<EditorCtxValue | null>(null);
 
 function EditorPanel({ api, params }: IDockviewPanelProps<PanelParams>) {
   const ctx = useContext(EditorCtx)!;
-  const settings = useSettings();
   const { tabId } = params;
   const cardRef = parseCardTab(tabId);
   if (cardRef) {
@@ -102,11 +101,13 @@ function EditorPanel({ api, params }: IDockviewPanelProps<PanelParams>) {
         flashKeys={ctx.flash?.tabId === tabId ? ctx.flash.keys : undefined}
         markKey={tabId}
         onChange={(patch) => ctx.onCardChange(cardRef.section, card.id, patch)}
+        onFieldDone={(key) => ctx.onFieldDone(cardRef.section, card.id, key)}
       />
     );
   }
   if (!ctx.files[tabId]) return null;
-  if (settings.richScript && /\.vns$/i.test(ctx.files[tabId].name))
+  // 劇本一律用 Notion 式編輯器；程式碼式編輯器（Monaco）只開其他文字檔
+  if (/\.vns$/i.test(ctx.files[tabId].name))
     return <VnsEditor fileId={tabId} text={ctx.contents[tabId] ?? ''} onChange={(text) => ctx.onFileChange(tabId, text)} onCursor={ctx.onCursor} active={ctx.activePanelId === api.id} />;
   return (
     <ScriptEditor

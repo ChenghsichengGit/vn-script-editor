@@ -118,12 +118,12 @@ function skipChips(oldState: EditorState, newState: EditorState): Transaction | 
   return newState.tr.setSelection(TextSelection.create(newState.doc, target));
 }
 
-// 打的是資源的顯示名稱：打完（後面按了空白，或游標離開那一行）就換成寫入的名稱，畫面上還是顯示標籤
+// 打的是顯示名稱（資源的顯示名稱、名稱寫入別的欄位的設定卡名稱）：打完（後面按了空白，或游標離開那一行）就換成寫入的名稱，畫面上還是顯示標籤
 //   檢查剛改過、游標所在、游標剛離開的指令行；游標還碰著的那個字先不換（可能還在打）
 function fixDisplayNames(trs: readonly Transaction[], oldState: EditorState, newState: EditorState) {
   if (!trs.some((t) => t.docChanged || t.selectionSet) || trs.some((t) => t.getMeta(key) === 'fix')) return null;
   let oldHead = oldState.selection.head;
-  for (const t of trs) oldHead = t.mapping.map(oldHead);
+  for (const t of trs) oldHead = t.mapping.map(oldHead, -1); // 往左靠：在行尾按 Enter 時，留在剛打完的那一行，不跟著跑到新的一行
   const caret = newState.selection.head;
   const blocks = new Set<number>();
   const blockAt = (pos: number) => {

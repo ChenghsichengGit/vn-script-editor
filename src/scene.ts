@@ -1,5 +1,5 @@
 // 「本場」區塊：目前劇本用到的設定卡（指令參數裡出現的卡片名稱、記憶出處是這個劇本的卡）＋手動固定的卡
-import type { Card, CardSectionId, Scenes } from './model';
+import type { Card, CardSectionId, Scenes, Schemas } from './model';
 import { COMMANDS_ID, cardSectionIds } from './sections';
 import { commandParts } from './commandSyntax';
 
@@ -21,15 +21,19 @@ const codeOf = (line: string) => {
   return i < 0 ? line : line.slice(0, i);
 };
 
-export function sceneItems(text: string, path: string, cards: Record<CardSectionId, Card[]>, scenes: Scenes): SceneItem[] {
+export function sceneItems(text: string, path: string, cards: Record<CardSectionId, Card[]>, scenes: Scenes, schemas: Schemas): SceneItem[] {
   if (!path) return [];
   const sections = cardSectionIds();
   const byName = new Map<string, { section: CardSectionId; card: Card }[]>();
+  const byWritten = new Map<string, { section: CardSectionId; card: Card }[]>(); // 名稱寫入別的欄位的：劇本裡寫的是那個欄位的值（saki）
   for (const section of sections) {
     if (section === COMMANDS_ID) continue;
+    const { nameParam, nameValue } = schemas[section] ?? {};
     for (const card of cards[section] ?? []) {
       const name = card.name.trim();
       if (name) byName.set(name, [...(byName.get(name) ?? []), { section, card }]);
+      const written = nameParam && nameValue ? card.fields.find((f) => f.key === nameValue)?.value.trim() : '';
+      if (written) byWritten.set(written, [...(byWritten.get(written) ?? []), { section, card }]);
     }
   }
   const out: SceneItem[] = [];
@@ -46,7 +50,7 @@ export function sceneItems(text: string, path: string, cards: Record<CardSection
     const code = codeOf(line);
     for (const p of commandParts(code)) {
       const [, ...words] = code.slice(p.start, p.end).trim().split(/\s+/);
-      for (const word of words) for (const hit of byName.get(word) ?? []) add(hit.section, hit.card, false);
+      for (const word of words) for (const hit of [...(byName.get(word) ?? []), ...(byWritten.get(word) ?? [])]) add(hit.section, hit.card, false);
     }
   }
   for (const section of sections) {

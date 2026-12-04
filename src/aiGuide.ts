@@ -98,7 +98,13 @@ export function buildAiGuide(projectName: string, cards: Record<CardSectionId, C
   for (const s of getCardSections().map((d) => d.id)) {
     const schema = schemas[s] ?? { fields: [] };
     const items = [
-      ...(schema.nameParam ? [`名稱（指令參數 \`[${schema.nameParam}]\`）`] : []),
+      ...(schema.nameParam
+        ? [
+            schema.nameValue
+              ? `名稱（指令參數 \`[${schema.nameParam}]\`，但劇本裡要寫那張卡的「${schema.nameValue}」欄位的值，不是名稱）`
+              : `名稱（指令參數 \`[${schema.nameParam}]\`）`,
+          ]
+        : []),
       ...schema.fields.map((f) => {
         const notes = [f.group ? `分類「${f.group}」` : '', f.type === 'image' ? '圖片' : '', f.collapsed ? '新卡片預設摺疊' : '', f.param ? `指令參數 \`[${f.param}]\`` : ''].filter(Boolean);
         return notes.length > 0 ? `${f.key}（${notes.join('，')}）` : f.key;

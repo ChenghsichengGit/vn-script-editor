@@ -35,13 +35,20 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
   schema: SectionSchema;
   specialFields: { name: string; description: string }[]; // 這個區塊有特別用途的欄位名稱（指令的「用法」「說明」），新增時可以直接選
   cards: Card[]; // 這個區塊所有的卡：刪欄位時算有幾張卡有填、幾張是空的
-  onSave: (nameParam: string, fields: SchemaEdit[], removals: FieldRemoval[]) => void;
+  onSave: (nameParam: string, nameValue: string, fields: SchemaEdit[], removals: FieldRemoval[]) => void;
   onClose: () => void;
 }) {
   const [nameParam, setNameParam] = useState(schema.nameParam ?? '');
   const [rows, setRows] = useState<Row[]>(() =>
     schema.fields.map((f, i) => ({ id: i, name: f.key, param: f.param ?? '', icon: f.icon, color: f.color, type: f.type, collapsed: f.collapsed, group: f.group ?? '', from: f.key })),
   );
+  // 名稱當參數時寫進劇本的是哪個欄位（記列的 id：欄位改名也跟著；刪掉 = 變回名稱）；null = 名稱本身
+  const [nameValueId, setNameValueId] = useState<number | null>(() => {
+    const i = schema.nameValue ? schema.fields.findIndex((f) => f.key === schema.nameValue) : -1;
+    return i < 0 ? null : i;
+  });
+  const valueRows = rows.filter((r) => r.type !== 'image' && r.name.trim());
+  const nameValueRow = valueRows.find((r) => r.id === nameValueId);
   const [nextId, setNextId] = useState(schema.fields.length);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   const [picker, setPicker] = useState<{ id: number; x: number; y: number } | null>(null);
@@ -156,7 +163,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
       if (r.from !== undefined) edit.from = r.from;
       return edit;
     });
-    onSave(nameParam.trim(), out, removals);
+    onSave(nameParam.trim(), nameParam.trim() && nameValueRow ? nameValueRow.name.trim() : '', out, removals);
     onClose();
   };
   return (
@@ -207,6 +214,28 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
               </span>
               <span className="schema-del" />
             </div>
+            {nameParam.trim() && (
+              <div className="schema-row schema-name-value">
+                <span className="schema-grip" />
+                <span className="schema-icon" />
+                <span className="schema-col">
+                  寫進劇本的是
+                  <select
+                    className="schema-input"
+                    value={nameValueRow ? String(nameValueRow.id) : ''}
+                    title="劇本裡照樣顯示卡片名稱；選了欄位，檔案裡寫的是那個欄位的值（例如顯示「紗季」、寫入 saki）"
+                    onChange={(e) => setNameValueId(e.target.value === '' ? null : Number(e.target.value))}
+                  >
+                    <option value="">名稱</option>
+                    {valueRows.map((r) => (
+                      <option key={r.id} value={r.id}>「{r.name.trim()}」欄位</option>
+                    ))}
+                  </select>
+                  {nameValueRow ? <span className="schema-name-value-note">劇本裡顯示名稱，寫入「{nameValueRow.name.trim()}」</span> : null}
+                </span>
+                <span className="schema-del" />
+              </div>
+            )}
             {rows.map((r) => {
               const def = fieldIconDef(r);
               return (

@@ -25,7 +25,7 @@ export function showCardMemory(tabId: string) {
   window.dispatchEvent(new CustomEvent<string>(PANE_EVENT, { detail: tabId }));
 }
 
-export default function CardEditor({ card, isCommand, schemaFields, flashKeys, markKey, memory, onChange }: {
+export default function CardEditor({ card, isCommand, schemaFields, flashKeys, markKey, memory, onChange, onFieldDone }: {
   card: Card;
   markKey: string; // 這張卡的分頁 id：「外部修改」標記記在這個名字底下
   isCommand: boolean;
@@ -33,6 +33,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
   flashKeys?: string[]; // 剛被外部（AI）改過的欄位，亮一下；'__name' = 名稱、'__detail' = 詳細內容
   memory?: MemoryLinks; // 這個區塊有「記憶」時才有（區塊設定裡勾選）
   onChange: (patch: Partial<Card>) => void;
+  onFieldDone?: (key: string) => void; // 游標離開某個欄位的內容（改完了）：例如英文名改了，問要不要替換劇本
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   useCtrlWheel(scrollRef, 'cardFontSize');
@@ -262,7 +263,12 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
                 {isCommand && f.key.trim() === '用法' ? (usageEditor(i, f.value)) : (schemaField ? schemaField.type : f.type) === 'image' ? (
                   <ImageFieldInput value={f.value} onChange={(value) => setField(i, { value })} />
                 ) : (
-                  <FieldValueInput value={f.value} onChange={(value) => setField(i, { value })} />
+                  <div
+                    className="field-value-wrap"
+                    onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onFieldDone?.(f.key)}
+                  >
+                    <FieldValueInput value={f.value} onChange={(value) => setField(i, { value })} />
+                  </div>
                 )}
                 <div className="card-editor-btns">
                   <button

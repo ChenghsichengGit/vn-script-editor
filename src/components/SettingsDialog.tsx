@@ -94,7 +94,7 @@ type Category = 'look' | 'text' | 'script' | 'save' | 'external';
 const CATEGORIES: { id: Category; label: string; icon: string; keys: (keyof Settings)[] }[] = [
   { id: 'look', label: '外觀', icon: 'symbol-color', keys: ['theme', 'uiZoom', 'uiFontFamily'] },
   { id: 'text', label: '內容文字', icon: 'text-size', keys: ['scriptFontFamily', 'scriptFontSize', 'sidebarFontSize', 'cardFontSize', 'viewerFontSize'] },
-  { id: 'script', label: '劇本編輯器', icon: 'edit', keys: ['richScript', 'wordWrap', 'minimap', 'minimapScale'] },
+  { id: 'script', label: '劇本編輯器', icon: 'edit', keys: ['wordWrap', 'minimap', 'minimapScale'] },
   { id: 'save', label: '存檔與專案', icon: 'save', keys: ['autoSave', 'openLastProject'] },
   { id: 'external', label: '外部修改', icon: 'sparkle', keys: ['aiPlayback', 'aiSpeed', 'markExternal'] },
 ];
@@ -187,13 +187,9 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           )}
           {cat === 'script' && (
             <>
-          <Row label="Notion 式劇本編輯器" hint="標題、標音直接顯示效果，看不到符號；關掉就改回原本的程式碼式編輯器"><Toggle checked={s.richScript} onChange={(v) => updateSettings({ richScript: v })} /></Row>
-          {s.richScript ? (
-            <div className="settings-note">「自動換行」和「小地圖」只有程式碼式編輯器才有，關掉上面的 Notion 式劇本編輯器就會出現。</div>
-          ) : (
-            <>
-          <Row label="自動換行" hint="只有程式碼式編輯器有效"><Toggle checked={s.wordWrap} onChange={(v) => updateSettings({ wordWrap: v })} /></Row>
-          <Row label="小地圖" hint="右側的縮圖；只有程式碼式編輯器有效">
+          <div className="settings-note">劇本（.vns）一律用 Notion 式編輯器。下面兩項只對「檔案」裡的其他文字檔（.md、.txt、.json…）有效。</div>
+          <Row label="自動換行" hint="其他文字檔"><Toggle checked={s.wordWrap} onChange={(v) => updateSettings({ wordWrap: v })} /></Row>
+          <Row label="小地圖" hint="右側的縮圖；其他文字檔">
             <div className="settings-segment">
               {([1, 2, 3] as const).map((n) => (
                 <button
@@ -209,8 +205,6 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             </div>
             <Toggle checked={s.minimap} onChange={(v) => updateSettings({ minimap: v })} />
           </Row>
-            </>
-          )}
             </>
           )}
           {cat === 'save' && (

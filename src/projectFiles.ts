@@ -72,6 +72,8 @@ function normalizeSchemas(raw: unknown, ids: CardSectionId[]): Schemas {
         { key, ...(param && { param }), ...(icon && { icon }), ...(color && { color }), ...(type && { type }), ...(f.collapsed === true && { collapsed: true }), ...(group && { group }) },
       ];
     });
+    const nameValue = !Array.isArray(entry) && typeof entry?.nameValue === 'string' ? entry.nameValue.trim() : '';
+    if (nameParam && nameValue && out[section].fields.some((f) => f.key === nameValue && f.type !== 'image')) out[section].nameValue = nameValue;
   }
   return out;
 }

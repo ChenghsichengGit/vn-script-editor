@@ -52,7 +52,7 @@ import type { DiskChanges } from './projectFiles';
 import { dragWith, errorText, useKeys, useLatest, writeJSON } from './hooks';
 import { AI_GUIDE_NAME, buildAiGuide } from './aiGuide';
 import { buildProjectExport, exportFileName, scriptOrder } from './exportProject';
-import { FIXED_COMMAND_FIELDS, checkScript, migrateFormatField, revealInEditor, setScriptData } from './scriptLanguage';
+import { FIXED_COMMAND_FIELDS, checkScript, displayNameFixes, migrateFormatField, paramValueSpots, revealInEditor, setScriptData } from './scriptLanguage';
 import { SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
 import SectionsDialog from './components/SectionsDialog';
 import { removeUnusedImages, setImageRoot } from './images';
@@ -147,7 +147,7 @@ export default function App() {
   const scenePath = sceneScript ? scriptPath(sceneScript) : '';
   useEffect(() => setProgress({ fileId: sceneScript ? sceneFile : '', path: scenePath, order: scriptList }), [sceneFile, sceneScript, scenePath, scriptList]);
   const sceneText = sceneScript ? (contents[sceneFile] ?? '') : '';
-  const sceneList = useMemo(() => sceneItems(sceneText, scenePath, cards, scenes), [sceneText, scenePath, cards, scenes]);
+  const sceneList = useMemo(() => sceneItems(sceneText, scenePath, cards, scenes, schemas), [sceneText, scenePath, cards, scenes, schemas]);
   const assets = useAssets(); // 「資源/」資料夾讀出來的樹（含資源.json 的備註）
   const assetRoot = useRef<string | null>(null); // 目前專案的資料夾（開／關專案時馬上更新，讀完資源時用來判斷專案換了沒）
   const loadAssets = (root: string) =>
@@ -156,6 +156,17 @@ export default function App() {
       (e) => reportError(e),
     );
   useEffect(() => setScriptData(cards, schemas, assets), [cards, schemas, assets]);
+  // 欄位設定把名稱改成寫入別的欄位（例如英文名）之後：劇本裡還直接寫卡片名稱的（#speaker 紗季），問要不要一次換成寫入的值
+  //   放在 setScriptData 後面：要用新的設定來算
+  const pendingNameFix = useRef(false);
+  useEffect(() => {
+    if (!pendingNameFix.current) return;
+    pendingNameFix.current = false;
+    rewriteScripts(
+      (line) => displayNameFixes(line, true),
+      (count, where) => `${where}裡有 ${count} 處直接寫了卡片名稱，要全部換成新設定的寫入值嗎？\n（劇本裡照樣顯示名稱）`,
+    );
+  }, [schemas]);
   useEffect(() => setLinkCards(cards), [cards]);
   useEffect(() => setLinkOpener((section, id) => openCardViewer(section, id)), []);
   // 不顯示瀏覽器內建的右鍵選單（上一頁、重新整理、檢查…）；文字輸入框保留（剪下、複製、貼上）
@@ -335,6 +346,58 @@ export default function App() {
   const setModelText = (fileId: string, text: string) => {
     const model = monaco.editor.getModels().find((m) => m.uri.path.replace(/^\//, '') === fileId);
     if (model) applyTextMinimal(model, text);
+  };
+  // 一次改所有劇本：每一行算出要換掉的地方，有的話先問（question 拿到處數和「哪些劇本」），確定才換
+  const rewriteScripts = (fixesOf: (line: string) => { start: number; end: number; name: string }[], question: (count: number, where: string) => string) => {
+    const { contents, files } = latest.current;
+    const edits: [string, string][] = [];
+    let count = 0;
+    for (const [id, text] of Object.entries(contents)) {
+      if (!files[id]?.name.toLowerCase().endsWith('.vns')) continue;
+      let changed = false;
+      const lines = text.split('\n').map((line) => {
+        const fixes = fixesOf(line);
+        if (!fixes.length) return line;
+        changed = true;
+        count += fixes.length;
+        return fixes.reduceRight((s, f) => s.slice(0, f.start) + f.name + s.slice(f.end), line);
+      });
+      if (changed) edits.push([id, lines.join('\n')]);
+    }
+    if (!count) return;
+    const where = edits.length === 1 ? `「${files[edits[0][0]].name}」` : `${edits.length} 個劇本`;
+    if (!window.confirm(`${question(count, where)}\n\n開著的劇本可以用 Ctrl+Z 復原；沒開的劇本不能復原。`)) return;
+    for (const [id, text] of edits) {
+      setModelText(id, text);
+      markDirty(fileKey(id));
+    }
+    setContents((c) => ({ ...c, ...Object.fromEntries(edits) }));
+    setStatusNote(`已換掉 ${count} 處`);
+  };
+  // 名稱寫入的欄位（例如英文名）改了值：記住改之前的值，游標離開那一欄時問要不要把劇本裡的舊值換掉
+  const valueBefore = useRef(new Map<string, string>()); // 「區塊:卡片 id」→ 開始改之前的值
+  const onCardChange = (section: CardSectionId, id: string, patch: Partial<Card>) => {
+    const field = schemas[section]?.nameParam ? schemas[section].nameValue : undefined;
+    if (field && patch.fields && !valueBefore.current.has(`${section}:${id}`)) {
+      const card = latest.current.cards[section]?.find((c) => c.id === id);
+      const before = card?.fields.find((f) => f.key === field)?.value.trim() ?? '';
+      const after = patch.fields.find((f) => f.key === field)?.value.trim() ?? '';
+      if (before && before !== after) valueBefore.current.set(`${section}:${id}`, before);
+    }
+    cardOps.update(section, id, patch);
+  };
+  const onFieldDone = (section: CardSectionId, id: string, key: string) => {
+    const { nameParam, nameValue } = schemas[section] ?? {};
+    const before = valueBefore.current.get(`${section}:${id}`);
+    if (!nameParam || key !== nameValue || before === undefined) return;
+    valueBefore.current.delete(`${section}:${id}`);
+    const card = latest.current.cards[section]?.find((c) => c.id === id);
+    const after = card?.fields.find((f) => f.key === nameValue)?.value.trim() ?? '';
+    if (!after || after === before) return;
+    rewriteScripts(
+      (line) => paramValueSpots(line, nameParam, before).map((s) => ({ ...s, name: after })),
+      (count, where) => `${where}裡有 ${count} 處寫「${before}」（${card?.name.trim()}），要全部換成「${after}」嗎？`,
+    );
   };
   const applyFile = async (id: string, text: string) => {
     const { aiPlayback, aiSpeed } = getSettings();
@@ -927,7 +990,7 @@ export default function App() {
     if (name === '') return '請輸入名稱';
     return takenNames(section, folder, { id }).has((sanitizeName(name) + '.md').toLowerCase()) ? '已經有同名的項目' : null;
   };
-  const saveSchema = (section: CardSectionId, nameParam: string, edits: SchemaEdit[], removals: FieldRemoval[] = []) => {
+  const saveSchema = (section: CardSectionId, nameParam: string, nameValue: string, edits: SchemaEdit[], removals: FieldRemoval[] = []) => {
     const schema = edits.map(({ key, param, icon, color, type, collapsed, group }) => ({
       key,
       ...(collapsed && { collapsed: true }),
@@ -978,7 +1041,10 @@ export default function App() {
       }
     }
     setCards((all) => ({ ...all, [section]: all[section].map((c) => updated.get(c.id) ?? c) }));
-    const next = { ...schemas, [section]: nameParam ? { nameParam, fields: schema } : { fields: schema } };
+    const next = { ...schemas, [section]: nameParam ? { nameParam, ...(nameValue && { nameValue }), fields: schema } : { fields: schema } };
+    // 名稱改成寫入別的欄位：劇本資料更新後，問要不要把舊劇本裡直接寫卡片名稱的換掉
+    const old = schemas[section];
+    if (nameParam && nameValue && (old.nameParam !== nameParam || old.nameValue !== nameValue)) pendingNameFix.current = true;
     setSchemas(next);
     project?.store.saveSchemas(next).catch(reportError);
   };
@@ -1518,7 +1584,8 @@ export default function App() {
             setContents((c) => ({ ...c, [id]: text }));
             if (!playingRef.current.has(id)) markDirty(fileKey(id));
           }}
-          onCardChange={cardOps.update}
+          onCardChange={onCardChange}
+          onFieldDone={onFieldDone}
           onCursor={setCursor}
           openTab={openTab}
           onActiveTabChange={setActiveTab}
@@ -1611,7 +1678,7 @@ export default function App() {
           schema={schemas[schemaDialog]}
           specialFields={schemaDialog === 'commands' ? FIXED_COMMAND_FIELDS : []}
           cards={cards[schemaDialog]}
-          onSave={(nameParam, edits, removals) => saveSchema(schemaDialog, nameParam, edits, removals)}
+          onSave={(nameParam, nameValue, edits, removals) => saveSchema(schemaDialog, nameParam, nameValue, edits, removals)}
           onClose={() => setSchemaDialog(null)}
         />
       )}
