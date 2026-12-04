@@ -12,7 +12,7 @@ import Icon from './Icon';
 import FieldValueInput from './FieldValueInput';
 import ImageFieldInput from './ImageFieldInput';
 import MemoryPanel, { MemoryLinks } from './MemoryPanel';
-import { FIXED_COMMAND_FIELDS, bracketSuggest, commandSpecialFields } from '../scriptLanguage';
+import { FIXED_COMMAND_FIELDS, assetPathSuggest, bracketSuggest, cardRefNames, commandSpecialFields, onScriptDataChange, refFieldStatus } from '../scriptLanguage';
 import { dragWith, reorderAt } from '../hooks';
 import { useCtrlWheel } from '../settings';
 import FieldGroupTabs, { groupKey, groupOf, groupsIn, useFieldGroup } from './FieldGroupTabs';
@@ -134,6 +134,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flashKeys]);
   const special = isCommand ? commandSpecialFields(card) : new Map<string, string>();
+  const refNames = isCommand ? cardRefNames(card) : [];
   const [addMenu, setAddMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   const openAddMenu = (e: React.MouseEvent) => {
     if (!isCommand) return addField('');
@@ -267,7 +268,12 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
                     className="field-value-wrap"
                     onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onFieldDone?.(f.key)}
                   >
-                    <FieldValueInput value={f.value} onChange={(value) => setField(i, { value })} />
+                    <FieldValueInput
+                      value={f.value}
+                      onChange={(value) => setField(i, { value })}
+                      suggest={use && refNames.includes(f.key.trim()) ? (value, caret) => assetPathSuggest(card, f.key.trim(), value, caret) : undefined}
+                    />
+                    {isCommand && <RefFieldNote card={card} field={f} />}
                   </div>
                 )}
                 <div className="card-editor-btns">
@@ -380,4 +386,20 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
       {addMenu && <ContextMenu x={addMenu.x} y={addMenu.y} items={addMenu.items} onClose={() => setAddMenu(null)} />}
     </div>
   );
+}
+
+// 指令卡參數欄位下方的小字：資料夾路徑對到幾個檔案（綠）、找不到（黃）、不是路徑 = 當成清單（灰）
+function RefFieldNote({ card, field }: { card: Card; field: Field }) {
+  const [, redraw] = useState(0);
+  useEffect(() => onScriptDataChange(() => redraw((n) => n + 1)), []); // 資源換了也要重算
+  const s = refFieldStatus(card, field.key, field.value);
+  if (!s) return null;
+  const more = (shown: string[], total: number) => shown.join('、') + (total > shown.length ? `…（共 ${total} 個）` : '');
+  const text =
+    s.kind === 'path'
+      ? `✓ 對到 ${s.count} 個${s.folders ? '資料夾' : '檔案'}：${more(s.sample, s.count)}${s.params.length ? `（${s.params.map((p) => `{${p}}`).join('、')} 會照同一行填的值縮小範圍）` : ''}`
+      : s.kind === 'missing'
+        ? '找不到符合的資料夾或檔案：這個參數不檢查'
+        : `清單：只能填 ${more(s.values.slice(0, 5), s.values.length)}（要用資料夾就寫 資源/… 開頭的路徑）`;
+  return <div className={`field-ref-note ${s.kind}`}>{text}</div>;
 }

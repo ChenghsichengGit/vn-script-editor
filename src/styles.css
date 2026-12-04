@@ -498,6 +498,10 @@ body.dragging, body.dragging * { user-select: none; }
 .card-editor-fields > .card-editor-add { margin-top: 12px; }
 .card-editor-row { display: grid; grid-template-columns: 14px 140px 1fr auto 24px; gap: 8px; align-items: start; }
 .field-value-wrap { display: contents; } /* 只用來接「游標離開欄位」，不影響排版 */
+/* 指令卡參數欄位下方的小字（放在欄位那一欄的第二列） */
+.field-ref-note { grid-column: 3; grid-row: 2; margin-top: -4px; font-size: 12px; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
+.field-ref-note.path { color: #6fbf73; }
+.field-ref-note.missing { color: #d7a64a; }
 .field-grip { display: flex; align-items: center; justify-content: center; height: 30px; margin-right: -4px; color: var(--text-dim); cursor: grab; opacity: 0; }
 .card-editor-row:hover .field-grip, .card-editor-row.dragging .field-grip { opacity: 1; }
 .card-editor-row.dragging { background: var(--bg-selected); outline: 1px solid var(--accent); outline-offset: 1px; border-radius: 3px; }

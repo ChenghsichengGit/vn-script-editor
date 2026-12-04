@@ -377,7 +377,8 @@ function valueNames(param: string, value: string) {
   for (const v of paramValues.get(param) ?? []) if (v.value === value && v.title) names.add(v.title);
   return names;
 }
-function pathSegs(u: Usage, pattern: string, line: string[]): { segs: PathSeg[]; filled: string[] } {
+// valueOf：{名字} 填的值（沒填 = undefined）
+function pathSegs(pattern: string, valueOf: (name: string) => string | undefined): { segs: PathSeg[]; filled: string[] } {
   const filled: string[] = [];
   const segs = pattern
     .split('/')
@@ -388,7 +389,7 @@ function pathSegs(u: Usage, pattern: string, line: string[]): { segs: PathSeg[];
       if (s === '*') return { kind: 'any' };
       const ph = /^\{(.+)\}$/.exec(s);
       if (!ph) return { kind: 'name', names: new Set([s]) };
-      const value = lineValueOf(u, line, ph[1].trim());
+      const value = valueOf(ph[1].trim());
       if (value === undefined) return { kind: 'deep' }; // 沒填：任何幾層（沒有服裝那一層也算）
       filled.push(value);
       return { kind: 'name', names: valueNames(ph[1].trim(), value) };
@@ -411,9 +412,11 @@ function inPath(segs: PathSeg[], dirs: string[]) {
 //   null = 這個參數不是路徑；空的 = 找不到資料夾或沒有檔案（不檢查）
 function pathChoices(u: Usage, name: string, line: string[]): { choices: Choice[]; filled: string[] } | null {
   const pattern = u.paths.get(name);
-  if (!pattern) return null;
+  return pattern ? patternChoices(pattern, (n) => lineValueOf(u, line, n)) : null;
+}
+function patternChoices(pattern: string, valueOf: (name: string) => string | undefined): { choices: Choice[]; filled: string[] } {
   const folders = pattern.endsWith('/');
-  const { segs, filled } = pathSegs(u, pattern, line);
+  const { segs, filled } = pathSegs(pattern, valueOf);
   const seen = new Map<string, Choice>();
   const dirsOf = (category: string, folder: string) => [category, ...folder.split('/').filter(Boolean)];
   for (const c of assetTree.categories) {
@@ -1292,12 +1295,9 @@ export const FIXED_COMMAND_FIELDS: { name: string; description: string }[] = [
 export function commandSpecialFields(card: Card): Map<string, string> {
   const out = new Map<string, string>();
   for (const f of FIXED_COMMAND_FIELDS) out.set(f.name, f.description);
-  const lines = [card.name, ...linesOf(fieldOf(card, '用法'))];
-  for (const line of lines) {
-    for (const p of parseUsage(line).params) {
-      if (p.kind === 'ref' && !out.has(p.name)) out.set(p.name, `參數 [${p.name}] 可以選的值：一行一個，冒號後面是說明，例如\nblack：黑色`);
-    }
-  }
+  for (const name of cardRefNames(card))
+    if (!out.has(name))
+      out.set(name, `參數 [${name}] 可以選的值：一行一個，冒號後面是說明，例如\nblack：黑色\n\n或寫資料夾路徑（打「資」會列出來），例如\n資源/角色/{角色}/**/表情`);
   return out;
 }
 
@@ -1380,6 +1380,72 @@ export function bracketSuggest(value: string, caret: number) {
     .filter(([name]) => name.includes(typing))
     .map(([name, from]) => ({ label: name, detail: from.join('、'), insert: `${name}]` }));
   return { items, from: open + 1, to };
+}
+
+// 指令卡用法裡的 [名字]、<x:[名字]>：這些名稱的欄位可以寫可選的值（清單或資料夾路徑）
+export function cardRefNames(card: Card): string[] {
+  const out = new Set<string>();
+  for (const line of [card.name, ...linesOf(fieldOf(card, '用法'))]) {
+    const { params, opts } = parseUsage(line);
+    for (const p of params) if (p.kind === 'ref') out.add(p.name);
+    for (const o of opts) if (o.ref) out.add(o.ref);
+  }
+  return [...out];
+}
+
+// 指令卡的參數欄位寫資料夾路徑時的補齊：打「資」提示 資源/；之後列下一層的資料夾、* 和 **、同一張卡的參數 {名字}
+//   key：這個欄位的名稱（自己不列成 {名字}）
+export function assetPathSuggest(card: Card, key: string, value: string, caret: number) {
+  if (value.includes('\n')) return null;
+  const before = value.slice(0, caret);
+  const root = `${ASSET_DIR}/`;
+  if (!before.startsWith(root)) {
+    if (!before || !root.startsWith(before)) return null;
+    return { items: [{ label: root, detail: '資源資料夾裡的路徑：可以填的值 = 那些資料夾裡的檔名', insert: root }], from: 0, to: caret };
+  }
+  const slash = before.lastIndexOf('/');
+  const typing = before.slice(slash + 1);
+  const end = value.indexOf('/', caret);
+  const to = end < 0 ? value.length : end;
+  // 已經寫的那幾層：{名字} 當成任何幾層
+  const parentSegs = pathSegs(`${root}${before.slice(root.length, slash + 1)}`, () => undefined).segs;
+  const seen = new Map<string, string>();
+  for (const c of assetTree.categories) {
+    for (const f of ['', ...c.folders]) {
+      const dirs = [c.name, ...f.split('/').filter(Boolean)];
+      const label = dirs[dirs.length - 1];
+      if (seen.has(label) || !inPath(parentSegs, dirs.slice(0, -1))) continue;
+      const title = placeTitles({ category: c.name, folder: dirs.slice(1).join('/') }).pop()!;
+      seen.set(label, title !== label ? title : '資料夾');
+    }
+  }
+  const items = [
+    ...[...seen].map(([label, detail]) => ({ label, detail, insert: label })),
+    ...cardRefNames(card)
+      .filter((n) => n !== key)
+      .map((n) => ({ label: `{${n}}`, detail: `換成同一行 [${n}] 填的值（沒填 = 任何幾層）`, insert: `{${n}}` })),
+    { label: '*', detail: '任何一層資料夾', insert: '*' },
+    { label: '**', detail: '任何幾層資料夾（可以沒有）', insert: '**' },
+  ].filter((i) => !typing || i.label.includes(typing) || i.detail.includes(typing));
+  // 已經打完整的一層就不用再列它自己
+  if (items.length === 1 && items[0].insert === typing) return null;
+  return { items, from: slash + 1, to };
+}
+
+// 指令卡參數欄位的狀態（欄位下方的小字）：路徑對到幾個檔案、找不到，或不是路徑 = 當成清單
+export type RefFieldStatus =
+  | { kind: 'path'; count: number; sample: string[]; folders: boolean; params: string[] }
+  | { kind: 'missing' }
+  | { kind: 'list'; values: string[] };
+export function refFieldStatus(card: Card, key: string, value: string): RefFieldStatus | null {
+  const name = key.trim();
+  if (!value.trim() || !cardRefNames(card).includes(name)) return null;
+  if (!isAssetPath(value)) return { kind: 'list', values: parseOptions(value).map((c) => c.label) };
+  const pattern = value.trim();
+  const { choices } = patternChoices(pattern, () => undefined);
+  if (choices.length === 0) return { kind: 'missing' };
+  const params = [...pattern.matchAll(/\{([^{}/]+)\}/g)].map((m) => m[1].trim());
+  return { kind: 'path', count: choices.length, sample: choices.slice(0, 5).map((c) => c.label), folders: pattern.endsWith('/'), params };
 }
 
 export function migrateFormatField(card: Card): Card | null {
