@@ -20,15 +20,20 @@ export const PARAM_TYPES: { name: string; desc: string }[] = [
 ];
 const TYPE_RE = 'int|float|text|string|bool';
 
+// 選項（用法裡的 < >）：可以不寫、順序不限、每個最多一次
+//   <nowait> 開關（flag）；<in:cut/fade> 寫成 in:cut、in:fade；<dur:float> 寫成 dur:1.5（類型同 [ ]，沒寫類型 = 任何字）
+type OptParam = { kind: 'option'; key: string; flag: boolean; values?: string[]; type?: ParamType; desc?: string };
 type Param =
   | { kind: 'ref'; name: string; type?: ParamType; optional: boolean; def?: string; desc?: string } // [名字]、[time:int=0]、[time:int?：說明]
   | { kind: 'choice'; options: string[] } // in|out
-  | { kind: 'literal'; text: string; desc?: string }; // 固定字（in：淡入）
+  | { kind: 'literal'; text: string; desc?: string } // 固定字（in：淡入）
+  | OptParam;
 // filter：打字時也比對這段（資源的顯示名稱）；display：清單上顯示的字（資源的顯示名稱；寫進去的還是 label）
 type Choice = { label: string; detail: string; filter?: string; display?: string; sub?: string }; // sub：display 旁邊的小字（寫入的名稱）
 
 interface Usage {
-  params: Param[];
+  params: Param[]; // 照順序的參數
+  opts: OptParam[]; // < > 選項
   format: string; // 去掉說明的格式，顯示在補齊清單旁邊
   description: string;
   ownOptions: Map<string, Choice[]>; // 指令卡上和參數同名的欄位列出的選項（參數名稱 → 選項）
@@ -80,26 +85,50 @@ function parseParam(token: string): Param {
   return { kind: 'literal', text: word, desc: m?.[2] };
 }
 
+// < > 裡面：冒號（全形半形都行）前面是選項名稱，後面看寫什麼
+//   類型（int/float/text/bool）→ 填那種值；有 / 或 | → 從這幾個選一個；其他 → 說明（這個選項是開關）
+//   類型或值後面再一個冒號 → 說明。例：<full:全螢幕>、<in:cut/fade>、<dur:float:淡入秒數>、<in:cut/fade：轉場>
+//   只有一個值可以選：寫成 <mode:fast/>
+function parseOption(inner: string): OptParam | null {
+  const [keyPart, ...rest] = inner.split(/[:：]/);
+  const key = keyPart.trim();
+  if (!key || /\s/.test(key)) return null;
+  if (!rest.length) return { kind: 'option', key, flag: true };
+  const first = rest[0].trim();
+  const after = rest.slice(1).join('：').trim() || undefined; // 第二個冒號後面的說明
+  if (new RegExp(`^(${TYPE_RE})$`).test(first)) return { kind: 'option', key, flag: false, type: (first === 'string' ? 'text' : first) as ParamType, desc: after };
+  if (/[|/]/.test(first)) return { kind: 'option', key, flag: false, values: first.split(/[|/]/).map((v) => v.trim()).filter(Boolean), desc: after };
+  return { kind: 'option', key, flag: true, desc: rest.join('：').trim() || undefined };
+}
+
 function paramLabel(p: Param) {
   if (p.kind === 'choice') return p.options.join('/');
   if (p.kind === 'literal') return p.text;
+  if (p.kind === 'option') return p.flag ? p.key : `${p.key}:${p.values ? p.values.join('/') : p.type}`;
   const core = [p.type, p.desc || p.name].filter(Boolean).join(' ');
   return p.optional ? `[${core}]` : core;
 }
 
-const cleanToken = (p: Param) => (p.kind === 'ref' ? `[${p.name}${p.type ? ':' + p.type : ''}${p.optional && p.def === undefined ? '?' : ''}${p.def !== undefined ? '=' + p.def : ''}]` : p.kind === 'choice' ? p.options.join('|') : p.text);
+const cleanToken = (p: Param) =>
+  p.kind === 'ref'
+    ? `[${p.name}${p.type ? ':' + p.type : ''}${p.optional && p.def === undefined ? '?' : ''}${p.def !== undefined ? '=' + p.def : ''}]`
+    : p.kind === 'choice'
+      ? p.options.join('|')
+      : p.kind === 'option'
+        ? `<${paramLabel(p)}>`
+        : p.text;
 
-// 一行用法拆成：沒有說明的格式、整行說明、參數。整行說明的冒號前面要有空白（或接在 ] 後面）
-function parseUsage(line: string): { format: string; desc: string; name: string; params: Param[] } {
+// 一行用法拆成：沒有說明的格式、整行說明、參數（照順序的）、選項（< >）。整行說明的冒號前面要有空白（或接在 ] > 後面）
+function parseUsage(line: string): { format: string; desc: string; name: string; params: Param[]; opts: OptParam[] } {
   let depth = 0;
   let split = -1;
   let seenSpace = false;
   for (let i = 0; i < line.length && split < 0; i++) {
     const ch = line[i];
-    if (ch === '[') depth++;
-    else if (ch === ']') depth--;
+    if (ch === '[' || ch === '<') depth++;
+    else if (ch === ']' || ch === '>') depth--;
     else if (depth === 0 && /\s/.test(ch)) seenSpace = true;
-    else if (depth === 0 && (ch === '：' || ch === ':') && (!seenSpace || i === 0 || /[\s\]]/.test(line[i - 1]))) split = i;
+    else if (depth === 0 && (ch === '：' || ch === ':') && (!seenSpace || i === 0 || /[\s\]>]/.test(line[i - 1]))) split = i;
   }
   const head = (split < 0 ? line : line.slice(0, split)).trim();
   const desc = split < 0 ? '' : line.slice(split + 1).trim();
@@ -107,8 +136,8 @@ function parseUsage(line: string): { format: string; desc: string; name: string;
   let cur = '';
   depth = 0;
   for (const ch of head) {
-    if (ch === '[') depth++;
-    else if (ch === ']') depth--;
+    if (ch === '[' || ch === '<') depth++;
+    else if (ch === ']' || ch === '>') depth--;
     if (depth <= 0 && /\s/.test(ch)) {
       if (cur) tokens.push(cur);
       cur = '';
@@ -116,8 +145,14 @@ function parseUsage(line: string): { format: string; desc: string; name: string;
   }
   if (cur) tokens.push(cur);
   const [name = '', ...rest] = tokens;
-  const params = rest.map(parseParam);
-  return { format: [name, ...params.map(cleanToken)].join(' '), desc, name, params };
+  const params: Param[] = [];
+  const opts: OptParam[] = [];
+  for (const t of rest) {
+    const o = t.startsWith('<') && t.endsWith('>') ? parseOption(t.slice(1, -1)) : null;
+    if (o) !opts.some((x) => x.key === o.key) && opts.push(o);
+    else params.push(parseParam(t));
+  }
+  return { format: [name, ...params.map(cleanToken), ...opts.map(cleanToken)].join(' '), desc, name, params, opts };
 }
 
 function parseOptions(text: string): Choice[] {
@@ -136,7 +171,7 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
     if (lines.length === 0 || /\s/.test(title)) lines.unshift(title);
     const description = fieldOf(card, '說明');
     for (const line of lines) {
-      const { format, desc, name, params } = parseUsage(line);
+      const { format, desc, name, params, opts } = parseUsage(line);
       const prefix = prefixOfName(name); // 開頭符號看用法實際寫的（#speaker、@fade）
       if (!prefix || name.length <= prefix.length) continue;
       prefixes.add(prefix);
@@ -147,7 +182,7 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
       }
       const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description, cardId: card.id }).get(name)!;
       cmd.description ||= description;
-      if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, format, description: desc, ownOptions });
+      if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, opts, format, description: desc, ownOptions });
     }
   }
   commands = [...byName.values()];
@@ -252,12 +287,38 @@ const allowedValues = (u: Usage, name: string) => u.ownOptions.get(name)?.map((c
 // 這個參數什麼都可以填（沒有可選的值）；名稱寫入別的欄位、只是都還沒填的不算
 const anyValue = (u: Usage, name: string, list: string[]) => list.length === 0 && (u.ownOptions.has(name) || !missingValues.has(name));
 
+// 類型對不對：int 整數、float 數字、bool true/false；其他都可以（null = 還要看可選的值）
+const typeOk = (type: ParamType | undefined, word: string): boolean | null =>
+  type === 'int' ? /^-?\d+$/.test(word) : type === 'float' ? /^-?\d+(\.\d+)?$/.test(word) : type === 'bool' ? word === 'true' || word === 'false' : null;
+// 選項的值：in:cut → cut（不是這個選項 = null）
+const optionValue = (o: OptParam, word: string) => (o.flag ? null : word.startsWith(`${o.key}:`) ? word.slice(o.key.length + 1) : null);
+const optionOf = (u: Usage, word: string) => u.opts.find((o) => (o.flag ? word === o.key : word.startsWith(`${o.key}:`)));
+// 每個字對到這種寫法的哪個參數：是選項（<nowait>、in:…）就對到選項，其他照順序；同一個選項第二次 = null（不合）
+function slotsOf(u: Usage, words: string[]): (Param | null)[] {
+  let pos = 0;
+  const used = new Set<string>();
+  return words.map((w) => {
+    const o = optionOf(u, w);
+    if (o) return used.has(o.key) ? null : (used.add(o.key), o);
+    return u.params[pos++] ?? null;
+  });
+}
+const slotAt = (u: Usage, words: string[], i: number) => slotsOf(u, words.slice(0, i + 1))[i];
+// 照順序的參數用掉幾個（選項不算）；還沒用過的選項
+const positionalCount = (u: Usage, words: string[]) => words.filter((w) => !optionOf(u, w)).length;
+const unusedOptions = (u: Usage, words: string[]) => u.opts.filter((o) => !words.some((w) => optionOf(u, w) === o));
+
 function accepts(u: Usage, p: Param, word: string) {
   if (p.kind === 'literal') return word === p.text;
   if (p.kind === 'choice') return p.options.includes(word);
-  if (p.type === 'int' && !/^-?\d+$/.test(word)) return false;
-  if (p.type === 'float' && !/^-?\d+(\.\d+)?$/.test(word)) return false;
+  if (p.kind === 'option') {
+    if (p.flag) return word === p.key;
+    const v = optionValue(p, word);
+    if (!v) return false;
+    return p.values ? p.values.includes(v) : (typeOk(p.type, v) ?? true);
+  }
   if (p.type === 'bool') return word === 'true' || word === 'false';
+  if (typeOk(p.type, word) === false) return false;
   const list = allowedValues(u, p.name);
   return anyValue(u, p.name, list) || list.includes(word) || !!noteTarget(u, p, word); // 顯示名稱也算（之後會換成寫入的名稱）
 }
@@ -296,14 +357,15 @@ function partDisplayNameFixes(line: ParsedPart, cardsOnly: boolean): { start: nu
     const word = m[0];
     const usages = matchUsages(cmd, words);
     const i = words.length;
+    const slot = (u: Usage) => slotAt(u, [...words, word], i);
     const plain = usages.some((u) => {
-      const p = u.params[i];
+      const p = slot(u);
       if (!p) return false;
       if (p.kind !== 'ref') return accepts(u, p, word);
       const list = allowedValues(u, p.name);
       return anyValue(u, p.name, list) || list.includes(word);
     });
-    const target = plain ? null : usages.map((u) => u.params[i] && noteTarget(u, u.params[i], word)).find(Boolean);
+    const target = plain ? null : usages.map((u) => { const p = slot(u); return p && noteTarget(u, p, word); }).find(Boolean);
     if (target && !(cardsOnly && target.asset)) out.push({ start: m.index, end: m.index + word.length, name: target.name });
     words.push(target ? target.name : word);
   }
@@ -323,8 +385,9 @@ export function paramValueSpots(raw: string, param: string, from: string): { sta
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       const i = words.length;
       const here = (u: Usage) => {
-        const p = u.params[i];
-        return p?.kind === 'ref' && p.name === param && !u.ownOptions.has(param) && words.every((w, k) => u.params[k] && accepts(u, u.params[k], w));
+        const slots = slotsOf(u, [...words, m![0]]);
+        const p = slots[i];
+        return p?.kind === 'ref' && p.name === param && !u.ownOptions.has(param) && words.every((w, k) => slots[k] && accepts(u, slots[k]!, w));
       };
       if (m[0] === from && cmd.usages.some(here)) out.push({ start: m.index, end: m.index + m[0].length });
       words.push(m[0]);
@@ -334,10 +397,14 @@ export function paramValueSpots(raw: string, param: string, from: string): { sta
 }
 
 const matchUsages = (cmd: Command, words: string[]) =>
-  cmd.usages.filter((u) => words.every((w, i) => u.params[i] && accepts(u, u.params[i], w)));
+  cmd.usages.filter((u) => {
+    const slots = slotsOf(u, words);
+    return words.every((w, i) => slots[i] && accepts(u, slots[i]!, w));
+  });
 function paramChoices(u: Usage, p: Param): Choice[] {
   if (p.kind === 'choice') return p.options.map((o) => ({ label: o, detail: '' }));
   if (p.kind === 'literal') return [{ label: p.text, detail: p.desc || u.description || u.format }];
+  if (p.kind === 'option') return []; // 選項另外列（completionsAt）
   if (p.type === 'bool') return [{ label: 'true', detail: p.desc || '是' }, { label: 'false', detail: p.desc || '否' }];
   const values = u.ownOptions.get(p.name) ?? (paramValues.get(p.name) ?? []).map((v): Choice => (v.title ? { label: v.value, detail: v.source, filter: v.filter, display: v.title, sub: v.value } : { label: v.value, detail: v.source }));
   return values.length > 0 || p.def === undefined ? values : [{ label: p.def, detail: '預設值' }];
@@ -371,22 +438,37 @@ function partProblem(line: ParsedPart): { message: string; start: number; end: n
   const parts: { word: string; start: number }[] = [];
   for (let m = re.exec(text); m; m = re.exec(text)) parts.push({ word: m[0], start: m.index });
   // 第一個對不上任何寫法的段落標「參數錯誤」（後面的不再檢查）；都對但還缺必填的參數，指令名稱標「缺少參數」
-  const bad = parts.find((part, i) => !matchUsages(cmd, parts.slice(0, i).map((p) => p.word)).some((u) => u.params[i] && accepts(u, u.params[i], part.word)));
+  const all = parts.map((p) => p.word);
+  const bad = parts.find((part, i) =>
+    !matchUsages(cmd, all.slice(0, i)).some((u) => {
+      const p = slotAt(u, all, i);
+      return p && accepts(u, p, part.word);
+    }),
+  );
   if (bad) {
     // 打的是顯示名稱，但有好幾個叫這個名稱：要從清單選；名稱寫入別的欄位、那張卡還沒填：提醒去填
     const i = parts.indexOf(bad);
-    const usages = matchUsages(cmd, parts.slice(0, i).map((p) => p.word));
-    const same = usages.map((u) => (u.params[i] ? noteMatches(u, u.params[i], bad.word) : [])).find((hits) => hits.length > 1);
-    const missing = usages.map((u) => missingValueOf(u, u.params[i], bad.word)).find(Boolean);
+    const prev = all.slice(0, i);
+    const usages = matchUsages(cmd, prev);
+    const slot = (u: Usage) => slotAt(u, all, i) ?? undefined;
+    const same = usages.map((u) => { const p = slot(u); return p ? noteMatches(u, p, bad.word) : []; }).find((hits) => hits.length > 1);
+    const missing = usages.map((u) => missingValueOf(u, slot(u), bad.word)).find(Boolean);
+    // 選項：寫了兩次、值不對
+    const opt = usages.map((u) => optionOf(u, bad.word)).find(Boolean);
+    const twice = opt && usages.some((u) => prev.some((w) => optionOf(u, w)?.key === opt.key));
     const message = same
       ? `有 ${same.length} 個${same.every((h) => h.asset) ? '資源' : ''}叫「${bad.word}」，請從清單選`
       : missing
         ? `「${bad.word}」還沒填${missing}`
-        : '參數錯誤';
+        : twice
+          ? `「${opt.key}」寫了兩次`
+          : opt && !opt.flag
+            ? `「${opt.key}:」後面${opt.values ? `只能是 ${opt.values.join('／')}` : opt.type === 'int' ? '要填整數' : opt.type === 'float' ? '要填數字' : opt.type === 'bool' ? '只能是 true／false' : '要填值'}`
+            : '參數錯誤';
     return { message, start: bad.start, end: bad.start + bad.word.length };
   }
-  const words = parts.map((p) => p.word);
-  if (!matchUsages(cmd, words).some((u) => u.params.slice(words.length).every((p) => p.kind === 'ref' && p.optional)))
+  const words = all;
+  if (!matchUsages(cmd, words).some((u) => u.params.slice(positionalCount(u, words)).every((p) => p.kind === 'ref' && p.optional)))
     return { message: '缺少參數', start: line.indent, end: line.indent + line.name.length };
   return null;
 }
@@ -445,7 +527,7 @@ function argChips(line: ParsedPart): ScriptChip[] {
     const prev = parts.slice(0, i).map((p) => p.word);
     const end = part.start + part.word.length;
     for (const u of matchUsages(cmd, prev)) {
-      const p = u.params[i];
+      const p = slotAt(u, [...prev, part.word], i);
       if (p?.kind !== 'ref' || u.ownOptions.has(p.name)) continue;
       const asset = findAsset(p.name, part.word);
       if (asset) return void out.push(assetChip(part.start, end, asset));
@@ -697,14 +779,15 @@ function missingLabel(text: string): { label: string; more: number } | null {
   const line = lineParts(text).pop();
   const cmd = line && findCommand(line.name);
   if (!line || !cmd) return null;
-  let start = line.words.length;
-  let usages = matchUsages(cmd, line.words);
+  let done = line.words;
+  let usages = matchUsages(cmd, done);
   if (usages.length === 0 && !line.endsWithSpace) {
-    start--;
-    usages = matchUsages(cmd, line.words.slice(0, -1));
+    done = line.words.slice(0, -1);
+    usages = matchUsages(cmd, done);
   }
-  if (usages.length === 0 || usages.some((u) => u.params.length <= start)) return null;
-  const rests = [...new Set(usages.map((u) => u.params.slice(start).map(paramLabel).join('  ')))];
+  // 只提示還沒寫的照順序參數（< > 選項可以不寫，不提示）
+  if (usages.length === 0 || usages.some((u) => u.params.length <= positionalCount(u, done))) return null;
+  const rests = [...new Set(usages.map((u) => u.params.slice(positionalCount(u, done)).map(paramLabel).join('  ')))];
   return { label: rests[0], more: rests.length - 1 };
 }
 
@@ -792,7 +875,7 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
   if (line.rest === '') {
     // 打 # 只列標籤，打 @ 等等只列指令
     const items = commands.filter((c) => isTagName(c.name) === line.part.tag).map((c): ScriptCompletion => {
-      const hasParams = c.usages.some((u) => u.params.length > 0);
+      const hasParams = c.usages.some((u) => u.params.length > 0 || u.opts.length > 0);
       return {
         kind: 'command',
         label: c.name,
@@ -808,22 +891,39 @@ export function completionsAt(before: string): { from: number; items: ScriptComp
   if (!cmd) return none;
   const typing = line.endsWithSpace ? '' : (line.words[line.words.length - 1] ?? '');
   const done = line.endsWithSpace ? line.words : line.words.slice(0, -1);
-  const merged = new Map<string, { choice: Choice; hasMore: boolean }>();
+  const merged = new Map<string, { choice: Choice; hasMore: boolean; open?: boolean }>();
+  const add = (c: Choice, hasMore: boolean, open = false) => {
+    const seen = merged.get(c.label);
+    if (seen) seen.hasMore ||= hasMore;
+    else merged.set(c.label, { choice: c, hasMore, open });
+  };
   for (const u of matchUsages(cmd, done)) {
-    const p = u.params[done.length];
-    if (!p) continue;
-    const hasMore = u.params.length > done.length + 1;
-    for (const c of paramChoices(u, p)) {
-      const seen = merged.get(c.label);
-      if (seen) seen.hasMore ||= hasMore;
-      else merged.set(c.label, { choice: c, hasMore });
+    const pos = positionalCount(u, done);
+    const left = unusedOptions(u, done);
+    const p = u.params[pos];
+    // 正在打 in:…：列出這個選項可以填的值
+    const typingOpt = left.find((o) => !o.flag && typing.startsWith(`${o.key}:`));
+    if (typingOpt) {
+      const more = left.length > 1 || u.params.length > pos;
+      const values = typingOpt.values ?? (typingOpt.type === 'bool' ? ['true', 'false'] : []);
+      for (const v of values) add({ label: `${typingOpt.key}:${v}`, detail: typingOpt.desc ?? '' }, more);
+      continue;
     }
+    if (p) for (const c of paramChoices(u, p)) add(c, u.params.length > pos + 1 || left.length > 0);
+    // 必填的都寫了：列出還沒用過的選項
+    if (u.params.slice(pos).every((x) => x.kind === 'ref' && x.optional))
+      for (const o of left) {
+        const detail = [o.desc, o.flag ? '' : o.values ? o.values.join('／') : o.type].filter(Boolean).join('　') || '選項';
+        if (o.flag) add({ label: o.key, detail }, left.length > 1 || u.params.length > pos);
+        else add({ label: `${o.key}:`, detail }, true, true);
+      }
   }
-  const items = [...merged.values()].map(({ choice: c, hasMore }): ScriptCompletion => ({
+  // open：選項名稱（in:）插入後不加空白，直接接著列出值
+  const items = [...merged.values()].map(({ choice: c, hasMore, open }): ScriptCompletion => ({
     kind: 'value',
     label: c.label,
     detail: c.detail,
-    insertText: hasMore ? `${c.label} ` : c.label,
+    insertText: open ? c.label : hasMore ? `${c.label} ` : c.label,
     retrigger: hasMore,
     ...(c.filter && { filterText: c.filter }),
     ...(c.display && { display: c.display }),
@@ -978,7 +1078,11 @@ export function registerScriptLanguage() {
 }
 
 export const FIXED_COMMAND_FIELDS: { name: string; description: string }[] = [
-  { name: '用法', description: '這個指令的各種寫法：一行寫一種；字後面緊接冒號是那個字的說明，[ ] 裡冒號後面是參數說明，空白加冒號是整行說明，例如\n#fade in：淡入 [time:int?：漸變時間]' },
+  {
+    name: '用法',
+    description:
+      '這個指令的各種寫法：一行寫一種；字後面緊接冒號是那個字的說明，[ ] 裡冒號後面是參數說明，空白加冒號是整行說明，例如\n#fade in：淡入 [time:int?：漸變時間]\n< > 是選項：可以不寫、順序不限，例如\n@bg [background] <in:cut/fade> <dur:float> <nowait:不等演出結束>',
+  },
   { name: '說明', description: '這個指令是做什麼的：會顯示在劇本的補齊清單裡' },
 ];
 

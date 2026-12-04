@@ -114,6 +114,7 @@ const SYNTAX: [string, string][] = [
   ['==重點==、[文字](https://…)', '設定卡詳細內容：螢光標記、網址連結（用瀏覽器打開）；表格用 | 欄 | 欄 | 的寫法'],
   ['劇本編輯器的顯示', '標題、標音直接顯示效果（看不到 = 和 {|}），註解的 // 照常顯示。行首打「= 」「== 」「=== 」變標題，Ctrl+/ 可以把標題註解掉，要變回一般文字用右鍵或工具列的「一般文字」；行首 # 是指令、// 是註解'],
   ['#name [名字]', '指令卡的格式：[名字] 從清單選；[t:int] 整數、[x:float] 小數、[s:text]（也可以寫 string）任何文字、[b:bool] 只能填 true 或 false；[t:int=0]、[note?] 可以不填；in/out 只能選其中一個。說明：in：淡入（字後緊接冒號＝那個字的說明）、[time:int?：漸變時間]（[ ] 裡的冒號後＝參數說明）、行尾「 ：整行說明」（冒號前有空格＝整行說明）'],
+  ['@bg [background] <in:cut/fade> <dur:float> <nowait>', '指令卡的選項：< > 裡的可以不寫、順序不限、每個最多一次。<nowait> 是開關（寫了就有）；<in:cut/fade> 在劇本裡寫成 in:cut 或 in:fade；<dur:float> 寫成 dur:1.5（類型同 [ ]）。冒號後面不是類型、也沒有 / 的是說明，例如 <nowait:不等演出結束>；值或類型後面再一個冒號也是說明，例如 <in:cut/fade:轉場方式>；只有一個值可選時寫成 <mode:fast/>'],
 ];
 
 export default function HelpDialog({ topic, onClose }: { topic: HelpTopic; onClose: () => void }) {
