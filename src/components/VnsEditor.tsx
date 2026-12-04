@@ -28,6 +28,7 @@ import { VnsAssetChips } from './VnsAssetChips';
 import { VnsCompletion, VnsCompletionPopup, completionKey } from './VnsCompletion';
 import { VNS_EXTERNAL_META, VnsChangeMarks } from './VnsChangeMarks';
 import { createVnsPlayer, registerVnsPlayer } from './VnsPlayback';
+import { FindMatch, FindMode, VnsFind, VnsFindBar, VnsMoveLines } from './VnsFind';
 
 const HeadingAttrs = Extension.create({
   name: 'vnsHeadingAttrs',
@@ -324,8 +325,28 @@ export default function VnsEditor(props: {
     const height = Number.isFinite(lh) ? Math.min(lh, r.height) : r.height;
     if (hoverLine?.index !== index || hoverLine.top !== top || hoverLine.height !== height) setHoverLine({ index, top, height });
   };
-  // F5：從游標那一行預覽（只有作用中的劇本分頁）
-  useKeys((e) => e.key === 'F5' && activeRef.current && !preview && (openPreview(), true), [preview]);
+  // 上方的搜尋列（Ctrl+F 尋找、Ctrl+H 取代、Ctrl+G 跳到第幾行）
+  const [find, setFindBar] = useState<{ mode: FindMode; seed: { text: string; tick: number } } | null>(null);
+  const openFind = (mode: FindMode) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    const { from, to, empty } = ed.state.selection;
+    const picked = empty ? '' : ed.state.doc.textBetween(from, to, '\n');
+    setFindBar({ mode, seed: { text: picked.includes('\n') ? '' : picked, tick: Date.now() } });
+  };
+  const problemRef = useRef<(dir: 1 | -1) => void>(() => undefined);
+  // 只有作用中的劇本分頁：F5 從游標那一行預覽、Ctrl+F／H／G、F8／Shift+F8 下一個／上一個問題
+  useKeys(
+    (e) => {
+      if (!activeRef.current || preview) return false;
+      if (e.key === 'F5') return openPreview(), true;
+      if (e.key === 'F8') return problemRef.current(e.shiftKey ? -1 : 1), true;
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return false;
+      const mode = ({ f: 'find', h: 'replace', g: 'goto' } as const)[e.key.toLowerCase()];
+      return mode ? (openFind(mode), true) : false;
+    },
+    [preview],
+  );
   const report = (ed: Editor) => {
     const $h = ed.state.selection.$head;
     if (activeRef.current) onCursorRef.current({ line: $h.index(0) + 1, column: $h.parentOffset + 1 });
@@ -337,7 +358,7 @@ export default function VnsEditor(props: {
     setHeadings(list);
   };
   const editor = useEditor({
-    extensions: [...vnsExtensions, VnsChangeMarks.configure({ fileId: props.fileId })],
+    extensions: [...vnsExtensions, VnsChangeMarks.configure({ fileId: props.fileId }), VnsFind, VnsMoveLines],
     enableInputRules: vnsInputRules,
     content: vnsToDoc(props.text),
     onCreate: ({ editor }) => collect(editor),
@@ -445,25 +466,39 @@ export default function VnsEditor(props: {
     { label: '全選', onClick: () => editor.chain().focus().selectAll().run() },
   ];
   const font = settings.scriptFontFamily.trim() ? `${settings.scriptFontFamily}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
-  // 問題按鈕：跳到游標後面的下一個紅線（最後一個之後回到第一個），把那段選起來
+  // 問題按鈕、F8：跳到游標後面的下一個紅線（最後一個之後回到第一個），把那段選起來；Shift+F8 往前
   const problems = vnsProblems(editor.state);
-  const nextProblem = () => {
+  const jumpProblem = (dir: 1 | -1) => {
     const at = editor.state.selection.from;
-    const p = problems.find((x) => x.from > at) ?? problems[0];
+    const p = dir > 0 ? (problems.find((x) => x.from > at) ?? problems[0]) : ([...problems].reverse().find((x) => x.from < at) ?? problems[problems.length - 1]);
     if (p) editor.chain().focus().setTextSelection({ from: p.from, to: p.to }).scrollIntoView().run();
   };
+  problemRef.current = jumpProblem;
+  const closeFind = (select?: FindMatch) => {
+    setFindBar(null);
+    if (select) editor.chain().focus().setTextSelection({ from: select.from, to: select.to }).run();
+    else editor.commands.focus();
+  };
+  // Ctrl+G：游標放到那一行的開頭
+  const gotoLine = (line: number) => {
+    let pos = 0;
+    for (let i = 0; i < line - 1; i++) pos += editor.state.doc.child(i).nodeSize;
+    setFindBar(null);
+    editor.chain().focus().setTextSelection(pos + 1).scrollIntoView().run();
+  };
   const problemTip = problems.length
-    ? [...problems.slice(0, 8).map((p) => `第 ${p.line} 行：${p.message}`), ...(problems.length > 8 ? [`…還有 ${problems.length - 8} 個`] : []), '', '點一下跳到下一個問題'].join('\n')
+    ? [...problems.slice(0, 8).map((p) => `第 ${p.line} 行：${p.message}`), ...(problems.length > 8 ? [`…還有 ${problems.length - 8} 個`] : []), '', '點一下跳到下一個問題（F8；上一個 Shift+F8）'].join('\n')
     : '這個劇本沒有紅線';
   return (
     <div className="script-editor vns-editor">
       <div className="script-editor-main">
         <div className="vns-toolbar" onMouseDown={(e) => e.preventDefault()}>
           <button type="button" title="從第一行開始預覽（要從某一行開始：滑鼠移到行號左邊點小箭頭，或按 F5 從游標那一行）" onClick={() => openPreview(0)}><Icon icon="play" /> 預覽</button>
-          <button type="button" className={`vns-problems-btn ${problems.length ? 'has' : 'none'}`} title={problemTip} onClick={nextProblem}>
+          <button type="button" className={`vns-problems-btn ${problems.length ? 'has' : 'none'}`} title={problemTip} onClick={() => jumpProblem(1)}>
             <Icon icon={problems.length ? 'warning' : 'check'} /> {problems.length ? `${problems.length} 個問題` : '沒有問題'}
           </button>
         </div>
+        {find && <VnsFindBar editor={editor} mode={find.mode} seed={find.seed} onMode={(mode) => setFindBar({ ...find, mode })} onClose={closeFind} onGoto={gotoLine} />}
         <ChangeBar markKey={props.fileId} />
         <div
           className="vns-scroll"
