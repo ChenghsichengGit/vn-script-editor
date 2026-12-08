@@ -1,6 +1,6 @@
 .suggest-list {
   position: fixed;
-  z-index: 1200; /* 比對話框和右鍵選單都高 */
+  z-index: 1330; /* 比對話框和右鍵選單都高 */
   max-height: 240px;
   overflow-y: auto;
   padding: 2px 0;

@@ -36,7 +36,7 @@ export default function ProblemsPanel({ groups, onJump }: {
           </div>
           {!folded.has(g.fileId) &&
             g.problems.map((p, i) => (
-              <div key={i} className="problems-row" onClick={() => onJump(g.fileId, p.line, p.startColumn)} title={g.lines[p.line - 1]}>
+              <div key={i} className="problems-row" onClick={() => onJump(g.fileId, p.line, p.startColumn)} data-tip={g.lines[p.line - 1]}>
                 <Icon icon="error" className="problems-error" />
                 <span>{p.message}</span>
                 <span className="problems-dim problems-code">{g.lines[p.line - 1]?.trim()}</span>

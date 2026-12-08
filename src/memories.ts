@@ -2,9 +2,10 @@
 import type { Card, CardSectionId, Memory } from './model';
 import type { IconDef } from './components/Icon';
 import { sectionMeta } from './sections';
+import { folderBase } from './paths';
 
 export const scriptPath = (f: { name: string; folder: string }) => (f.folder ? `${f.folder}/${f.name}` : f.name);
-export const sourceLabel = (source: string) => source.slice(source.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+export const sourceLabel = (source: string) => folderBase(source).replace(/\.[^.]+$/, '');
 
 export function cutOptions(list: Memory[]): string[] {
   const out: string[] = [];

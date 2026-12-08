@@ -143,11 +143,3 @@ export const findEditor = (fileId: string) =>
     | monaco.editor.IStandaloneCodeEditor
     | undefined;
 
-export async function waitForEditor(fileId: string): Promise<monaco.editor.IStandaloneCodeEditor | null> {
-  for (let tries = 0; tries < 30; tries++) {
-    const editor = findEditor(fileId);
-    if (editor) return editor;
-    await wait(50);
-  }
-  return null;
-}

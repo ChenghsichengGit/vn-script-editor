@@ -6,10 +6,10 @@
 //   其他              → 一般文字，裡面的 {本文|讀音} 變成標音
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { isCommandText } from './commandSyntax';
+import { HEADING, isCommandText } from './commandSyntax';
 
 const RUBY = /\{([^{}|\n]+)\|([^{}|\n]+)\}/g;
-export const HEADING_LINE = /^(\s*)(\/\/)?(={1,3})(?!=)(\s+)(.*)$/;
+export const HEADING_LINE = HEADING;
 export const isCommentText = (text: string) => /^\s*\/\//.test(text);
 export { isCommandText }; // 行首是指令或標籤的開頭（#、@…，看指令卡的用法）
 

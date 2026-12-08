@@ -27,7 +27,7 @@ export function useCut(memories: Memory[]) {
 export function CutSelect({ memories, cut, onChange }: { memories: Memory[]; cut: string; onChange: (cut: string) => void }) {
   const progress = useProgress();
   return (
-    <label className="memory-cut" title="只看到這個劇本為止的記憶。「目前進度」是最後看的劇本，照側邊欄的劇本順序算">
+    <label className="memory-cut" data-tip="只看到這個劇本為止的記憶。「目前進度」是最後看的劇本，照側邊欄的劇本順序算">
       看到
       <select value={cut} onChange={(e) => onChange(e.target.value)}>
         <option value={AUTO_CUT}>目前進度（{progress.path ? sourceLabel(progress.path) : '還沒打開劇本'}）</option>
@@ -61,7 +61,7 @@ export function MemoryRelations({ list, targetIcon, onOpenTarget, onOpenSource }
           <div key={r.target} className="memory-rel-row">
             <span>
               {icon ? (
-                <button type="button" className="memory-link" title={`打開「${r.target}」`} onClick={() => onOpenTarget(r.target)}>
+                <button type="button" className="memory-link" data-tip={`打開「${r.target}」`} onClick={() => onOpenTarget(r.target)}>
                   <Icon icon={icon} /> {r.target}
                 </button>
               ) : (
@@ -73,7 +73,7 @@ export function MemoryRelations({ list, targetIcon, onOpenTarget, onOpenSource }
             <span className="memory-first">
               {r.first.time && <span>{r.first.time}</span>}
               {r.first.source && (
-                <button type="button" className="memory-link" title={`打開劇本「${r.first.source}」`} onClick={() => onOpenSource(r.first.source)}>
+                <button type="button" className="memory-link" data-tip={`打開劇本「${r.first.source}」`} onClick={() => onOpenSource(r.first.source)}>
                   <Icon icon="file" /> {sourceLabel(r.first.source)}
                 </button>
               )}
@@ -161,14 +161,14 @@ export default function MemoryPanel({
                 else rowEls.current.delete(i);
               }}
             >
-              <span className="memory-grip" title="按住上下拖曳，調整時間順序" onMouseDown={(e) => startDrag(i, e)}><Icon icon="gripper" /></span>
-              <input className="memory-time" value={m.time} title={m.time || undefined} placeholder="時間" onChange={(e) => setRow(i, { time: e.target.value })} />
+              <span className="memory-grip" data-tip="按住上下拖曳，調整時間順序" onMouseDown={(e) => startDrag(i, e)}><Icon icon="gripper" /></span>
+              <input className="memory-time" value={m.time} data-tip={m.time || undefined} placeholder="時間" onChange={(e) => setRow(i, { time: e.target.value })} />
               <span className="memory-target">
                 <input list={listId} value={m.target} placeholder="對象" onChange={(e) => setRow(i, { target: e.target.value })} />
                 <button
                   type="button"
                   className="icon-btn"
-                  title={`打開「${m.target}」`}
+                  data-tip={`打開「${m.target}」`}
                   style={m.target.trim() && hasTarget(m.target) ? undefined : { visibility: 'hidden' }}
                   onClick={() => onOpenTarget(m.target)}
                 >
@@ -182,7 +182,7 @@ export default function MemoryPanel({
               </select>
               <input className="memory-text" value={m.text} placeholder="內容" onChange={(e) => setRow(i, { text: e.target.value })} />
               <span className="memory-source">
-                <select value={m.source} title={m.source || '出處（劇本）'} onChange={(e) => setRow(i, { source: e.target.value })}>
+                <select value={m.source} data-tip={m.source || '出處（劇本）'} onChange={(e) => setRow(i, { source: e.target.value })}>
                   <option value="">（沒有出處）</option>
                   {m.source && !scripts.some((s) => s.path === m.source) && <option value={m.source}>{sourceLabel(m.source)}（找不到）</option>}
                   {scripts.map((s) => (
@@ -192,14 +192,14 @@ export default function MemoryPanel({
                 <button
                   type="button"
                   className="icon-btn"
-                  title="打開這個劇本"
+                  data-tip="打開這個劇本"
                   style={m.source && scripts.some((s) => s.path === m.source) ? undefined : { visibility: 'hidden' }}
                   onClick={() => onOpenSource(m.source)}
                 >
                   <Icon icon="go-to-file" />
                 </button>
               </span>
-              <button type="button" className="icon-btn" title="刪除這筆記憶" onClick={() => onChange(memories.filter((_, j) => j !== i))}>×</button>
+              <button type="button" className="icon-btn" data-tip="刪除這筆記憶" onClick={() => onChange(memories.filter((_, j) => j !== i))}>×</button>
             </div>
           ))}
           {hidden > 0 && <div className="memory-note">（之後還有 {hidden} 筆，「看到」選「全部」才會顯示）</div>}

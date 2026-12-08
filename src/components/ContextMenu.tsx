@@ -30,6 +30,24 @@ interface Props {
   onClose: () => void;
 }
 
+// 選單的狀態：open(e, items) 右鍵在滑鼠位置開（不再傳給外層）；openAt(x, y, items)；below(el, items) 開在按鈕下面
+//   element 放進畫面裡（沒開 = null）
+export function useContextMenu() {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const openAt = (x: number, y: number, items: ContextMenuItem[]) => setMenu({ x, y, items });
+  const open = (e: React.MouseEvent, items: ContextMenuItem[]) => {
+    e.preventDefault();
+    e.stopPropagation(); // 列上的右鍵不要再傳到外層空白處，否則會被換成外層的選單
+    openAt(e.clientX, e.clientY, items);
+  };
+  const below = (el: Element, items: ContextMenuItem[]) => {
+    const r = el.getBoundingClientRect();
+    openAt(r.left, r.bottom + 2, items);
+  };
+  const element = menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />;
+  return { open, openAt, below, element };
+}
+
 export default function ContextMenu({ x, y, items, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });

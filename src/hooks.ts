@@ -15,7 +15,27 @@ export function useKeys(handler: (e: KeyboardEvent) => boolean | void, deps: unk
   }, deps);
 }
 
-export const useEscape = (onClose: () => void) => useKeys((e) => e.key === 'Escape' && (onClose(), true), [onClose]);
+// Esc 的堆疊：對話框、看圖、右鍵選單…打開時各放一層，Esc 只關最上面（最後打開）的那一層
+//   在整個視窗的最後才處理：輸入框、補齊清單自己處理掉的 Esc（preventDefault／stopPropagation）不會再關視窗
+type EscLayer = { close: () => void };
+const escLayers: EscLayer[] = [];
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || escLayers.length === 0) return;
+  e.preventDefault();
+  escLayers[escLayers.length - 1].close();
+});
+export const escapeLayerCount = () => escLayers.length;
+
+// 這個元件開著的期間是一層；onClose 每次重畫都用最新的
+export function useEscape(onClose: () => void) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const layer: EscLayer = { close: () => latest.current() };
+    escLayers.push(layer);
+    return () => void escLayers.splice(escLayers.indexOf(layer), 1);
+  }, []);
+}
 
 // 在 ref 以外的地方按下滑鼠就關掉
 export function useOutsideClick(ref: RefObject<HTMLElement>, onClose: () => void) {

@@ -1,7 +1,7 @@
 // 「本場」區塊：目前劇本用到的設定卡（指令參數裡出現的卡片名稱、記憶出處是這個劇本的卡）＋手動固定的卡
 import type { Card, CardSectionId, Scenes, Schemas } from './model';
 import { COMMANDS_ID, cardSectionIds } from './sections';
-import { commandParts } from './commandSyntax';
+import { codeOf, commandParts } from './commandSyntax';
 
 export interface SceneItem {
   section: CardSectionId;
@@ -15,11 +15,6 @@ export interface SceneInfo {
   isPinned: (name: string) => boolean;
   togglePin: (name: string) => void;
 }
-
-const codeOf = (line: string) => {
-  const i = line.indexOf('//');
-  return i < 0 ? line : line.slice(0, i);
-};
 
 export function sceneItems(text: string, path: string, cards: Record<CardSectionId, Card[]>, scenes: Scenes, schemas: Schemas): SceneItem[] {
   if (!path) return [];

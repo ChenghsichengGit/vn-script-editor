@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, Field, SchemaField } from '../model';
-import { fieldIconDef } from '../fieldIcons';
 import RichTextEditor, { toMarkdown, useRichEditor } from './RichTextEditor';
 import ChangeBar from './ChangeBar';
 import { changeKey, changedBlocks, externalReplaceMeta, setChangedBlocksMeta } from './ChangeHighlight';
 import { blockMarks, clearFieldMark, fieldMarks, setBlockMarks, useChangeMarks } from '../changeMarks';
 import Outline, { Heading } from './Outline';
-import ContextMenu, { ContextMenuItem } from './ContextMenu';
-import ParamLineInput, { focusParamLine } from './ParamLineInput';
-import Icon from './Icon';
-import FieldValueInput from './FieldValueInput';
-import PreviewFieldInput from './PreviewFieldInput';
-import ImageFieldInput from './ImageFieldInput';
+import { useContextMenu } from './ContextMenu';
+import ParamLineInput from './ParamLineInput';
+import CardFieldRow from './CardFieldRow';
 import MemoryPanel, { MemoryLinks } from './MemoryPanel';
-import { FIXED_COMMAND_FIELDS, assetPathSuggest, bracketSuggest, cardRefNames, commandSpecialFields, onScriptDataChange, refFieldStatus } from '../scriptLanguage';
+import { FIXED_COMMAND_FIELDS, bracketSuggest, cardRefNames, commandSpecialFields } from '../scriptLanguage';
 import { dragWith, reorderAt } from '../hooks';
 import { useCtrlWheel } from '../settings';
 import FieldGroupTabs, { groupKey, groupOf, groupsIn, useFieldGroup } from './FieldGroupTabs';
@@ -136,64 +132,17 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
   }, [flashKeys]);
   const special = isCommand ? commandSpecialFields(card) : new Map<string, string>();
   const refNames = isCommand ? cardRefNames(card) : [];
-  const [addMenu, setAddMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const addMenu = useContextMenu();
   const openAddMenu = (e: React.MouseEvent) => {
     if (!isCommand) return addField('');
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const has = new Set(card.fields.map((f) => f.key));
     const item = (n: string) => ({ label: n, disabled: has.has(n), onClick: () => addField(n) });
     const params = [...special.keys()].filter((n) => !FIXED_COMMAND_FIELDS.some((f) => f.name === n));
-    setAddMenu({
-      x: box.left,
-      y: box.bottom + 2,
-      items: [
-        ...FIXED_COMMAND_FIELDS.map((f) => item(f.name)),
-        { label: '自訂參數', disabled: params.length === 0, children: params.map(item) },
-        { label: '自訂欄位', onClick: () => addField('') },
-      ],
-    });
-  };
-  const usageRefs = useRef<HTMLDivElement>(null);
-  const focusUsage = useRef<number | null>(null);
-  useEffect(() => {
-    if (focusUsage.current === null) return;
-    focusParamLine(usageRefs.current?.querySelectorAll('.chip-line')[focusUsage.current]);
-    focusUsage.current = null;
-  });
-  const usageEditor = (i: number, value: string) => {
-    const lines = value.split('\n');
-    const set = (next: string[]) => setField(i, { value: next.join('\n') });
-    return (
-      <div className="usage-list" ref={usageRefs}>
-        {lines.map((line, j) => (
-          <div className="usage-row" key={j}>
-            <ParamLineInput
-              className="cmd-format usage-input"
-              value={line}
-              placeholder="#指令 參數：說明"
-              suggest={bracketSuggest}
-              onChange={(v) => set(lines.map((l, k) => (k === j ? v : l)))}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                focusUsage.current = j + 1;
-                set([...lines.slice(0, j + 1), '', ...lines.slice(j + 1)]);
-              }}
-            />
-            <button className="icon-btn" title="刪除這種用法" onClick={() => set(lines.length > 1 ? lines.filter((_, k) => k !== j) : [''])}>×</button>
-          </div>
-        ))}
-        <button
-          className="text-btn"
-          onClick={() => {
-            focusUsage.current = lines.length;
-            set([...lines, '']);
-          }}
-        >
-          ＋ 新增用法
-        </button>
-      </div>
-    );
+    addMenu.below(e.currentTarget as HTMLElement, [
+      ...FIXED_COMMAND_FIELDS.map((f) => item(f.name)),
+      { label: '自訂參數', disabled: params.length === 0, children: params.map(item) },
+      { label: '自訂欄位', onClick: () => addField('') },
+    ]);
   };
   useEffect(() => {
     if (!editor) return;
@@ -237,78 +186,24 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
     setTimeout(done, 1000); // 保險：已經在目標位置（不會捲動）或瀏覽器不支援 scrollend 時
     box.scrollTo({ top: headingTop(headings[i]) - 12, behavior: 'smooth' });
   };
-  const fieldRow = (f: Field, i: number) => {
-    const schemaField = schemaFields.find((s) => s.key === f.key);
-    const locked = !!schemaField;
-    const iconDef = fieldIconDef(schemaField);
-    const use = special.get(f.key.trim());
-    const tip = [use, locked ? '（範本欄位：名稱要到區塊的「欄位設定」裡改）' : ''].filter(Boolean).join('\n\n');
-    return (
-              <div
-                className={`card-editor-row${flashKeys?.includes(f.key) ? ' ai-flash' : ''}${changedFields.includes(f.key) ? ' ext-changed' : ''}${dragged === f ? ' dragging' : ''}`}
-                key={i}
-                ref={(el) => void (rowEls.current[i] = el)}
-                title={tip || undefined}
-              >
-                <span className="field-grip" title="按住上下拖曳排序" onMouseDown={(e) => startDrag(f, e)}><Icon icon="gripper" /></span>
-                {locked ? (
-                  <div className="field-key-locked">
-                    {iconDef ? <Icon icon={iconDef} className="field-icon" /> : <Icon icon="lock" className="field-lock" />} {f.key}
-                    {use && <Icon icon="sparkle" className="field-special" />}
-                  </div>
-                ) : (
-                  <div className="field-key-cell">
-                    <input value={f.key} placeholder="欄位名稱" onChange={(e) => setField(i, { key: e.target.value })} />
-                    {use && <Icon icon="sparkle" className="field-special" />}
-                  </div>
-                )}
-                {isCommand && f.key.trim() === '用法' ? (usageEditor(i, f.value)) : isCommand && f.key.trim() === '預覽' ? (
-                  <PreviewFieldInput card={card} value={f.value} onChange={(value) => setField(i, { value })} />
-                ) : (schemaField ? schemaField.type : f.type) === 'image' ? (
-                  <ImageFieldInput value={f.value} onChange={(value) => setField(i, { value })} />
-                ) : (
-                  <div
-                    className="field-value-wrap"
-                    onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onFieldDone?.(f.key)}
-                  >
-                    <FieldValueInput
-                      value={f.value}
-                      onChange={(value) => setField(i, { value })}
-                      suggest={use && refNames.includes(f.key.trim()) ? (value, caret) => assetPathSuggest(card, f.key.trim(), value, caret) : undefined}
-                    />
-                    {isCommand && <RefFieldNote card={card} field={f} />}
-                  </div>
-                )}
-                <div className="card-editor-btns">
-                  <button
-                    className={`fold-toggle${f.type === 'image' && !locked ? ' on' : ''}`}
-                    title="切換這個欄位是文字還是圖片"
-                    disabled={locked}
-                    style={locked ? { visibility: 'hidden' } : undefined}
-                    onClick={() => setField(i, { type: f.type === 'image' ? undefined : 'image' })}
-                  >
-                    {f.type === 'image' ? '圖片' : '文字'}
-                  </button>
-                  <button
-                    className={`fold-toggle${f.collapsed ? ' on' : ''}`}
-                    title="開啟後，側邊欄只顯示欄位名稱，點了才展開"
-                    onClick={() => setField(i, { collapsed: !f.collapsed })}
-                  >
-                    <Icon icon={f.collapsed ? 'chevron-right' : 'chevron-down'} /> {f.collapsed ? '收合' : '展開'}
-                  </button>
-                </div>
-                <button
-                  className="icon-btn"
-                  title={locked ? '範本欄位不能刪除' : '刪除欄位'}
-                  disabled={locked}
-                  style={locked ? { visibility: 'hidden' } : undefined}
-                  onClick={() => onChange({ fields: card.fields.filter((_, j) => j !== i) })}
-                >
-                  ×
-                </button>
-              </div>
-    );
-  };
+  const fieldRow = (f: Field, i: number) => (
+    <CardFieldRow
+      key={i}
+      card={card}
+      field={f}
+      schemaField={schemaFields.find((x) => x.key === f.key)}
+      isCommand={isCommand}
+      special={special.get(f.key.trim())}
+      isRef={refNames.includes(f.key.trim())}
+      className={`${flashKeys?.includes(f.key) ? ' ai-flash' : ''}${changedFields.includes(f.key) ? ' ext-changed' : ''}${dragged === f ? ' dragging' : ''}`}
+      rowRef={(el) => void (rowEls.current[i] = el)}
+      onGrip={(e) => startDrag(f, e)}
+      onSet={(patch) => setField(i, patch)}
+      onRemove={() => onChange({ fields: card.fields.filter((_, j) => j !== i) })}
+      onDone={() => onFieldDone?.(f.key)}
+      onAddField={addField}
+    />
+  );
   return (
     <div
       className={`card-editor${flashKeys?.includes('__name') ? ' ai-flash-name' : ''}${flashKeys?.includes('__detail') ? ' ai-flash-detail' : ''}`}
@@ -363,11 +258,11 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
           {memory ? (
             <div className="card-editor-label card-pane-tabs">
               <button type="button" className={pane === 'detail' ? 'on' : ''} onClick={() => setPane('detail')}>
-                詳細內容{detailMarked && pane !== 'detail' && <span className="ext-dot" title="有其他人的修改" />}
+                詳細內容{detailMarked && pane !== 'detail' && <span className="ext-dot" data-tip="有其他人的修改" />}
               </button>
               <button type="button" className={pane === 'memory' ? 'on' : ''} onClick={() => setPane('memory')}>
                 記憶{card.memories?.length ? ` (${card.memories.length})` : ''}
-                {memoryMarked && pane !== 'memory' && <span className="ext-dot" title="有其他人的修改" />}
+                {memoryMarked && pane !== 'memory' && <span className="ext-dot" data-tip="有其他人的修改" />}
               </button>
             </div>
           ) : (
@@ -386,23 +281,7 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
         </div>
       </div>
       {!showMemory && <Outline headings={headings} active={active} onJump={jump} />}
-      {addMenu && <ContextMenu x={addMenu.x} y={addMenu.y} items={addMenu.items} onClose={() => setAddMenu(null)} />}
+      {addMenu.element}
     </div>
   );
-}
-
-// 指令卡參數欄位下方的小字：資料夾路徑對到幾個檔案（綠）、找不到（黃）、不是路徑 = 當成清單（灰）
-function RefFieldNote({ card, field }: { card: Card; field: Field }) {
-  const [, redraw] = useState(0);
-  useEffect(() => onScriptDataChange(() => redraw((n) => n + 1)), []); // 資源換了也要重算
-  const s = refFieldStatus(card, field.key, field.value);
-  if (!s) return null;
-  const more = (shown: string[], total: number) => shown.join('、') + (total > shown.length ? `…（共 ${total} 個）` : '');
-  const text =
-    s.kind === 'path'
-      ? `✓ 對到 ${s.count} 個${s.folders ? '資料夾' : '檔案'}：${more(s.sample, s.count)}${s.params.length ? `（${s.params.map((p) => `{${p}}`).join('、')} 會照同一行填的值縮小範圍）` : ''}`
-      : s.kind === 'missing'
-        ? '找不到符合的資料夾或檔案：這個參數不檢查'
-        : `清單：只能填 ${more(s.values.slice(0, 5), s.values.length)}（要用資料夾就寫 資源/… 開頭的路徑）`;
-  return <div className={`field-ref-note ${s.kind}`}>{text}</div>;
 }

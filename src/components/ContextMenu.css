@@ -1,6 +1,6 @@
 .context-menu {
   position: fixed;
-  z-index: 1100; /* 比對話框（1000）高，對話框裡也能用 */
+  z-index: 1320; /* 比對話框（1300）高，對話框裡也能用 */
   min-width: 140px;
   padding: 4px 0;
   background: var(--bg-sidebar);

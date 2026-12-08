@@ -43,7 +43,7 @@ export const FLOAT_MIN_H = 150;
 export const FLOAT_DEFAULT_W = 300;
 export const FLOAT_DEFAULT_H = 380;
 
-const defaultLayout = (): Layout => ({
+export const defaultLayout = (): Layout => ({
   left: { sections: sectionOrder(), width: 300 },
   right: { sections: [], width: 300 },
   floating: [],

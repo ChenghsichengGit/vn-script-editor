@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Card, FieldRemoval, SchemaEdit, SectionSchema } from '../model';
-import ContextMenu, { ContextMenuItem } from './ContextMenu';
+import { useContextMenu } from './ContextMenu';
 import SuggestInput from './SuggestInput';
 import Icon, { IconDef } from './Icon';
 import { definedParams, usedParams } from '../scriptLanguage';
 import { fieldIconDef } from '../fieldIcons';
 import IconPicker, { pickerPosition } from './IconPicker';
 import { dragWith, reorderAt } from '../hooks';
+import { Dialog, DialogButton, DialogButtons, ask } from './Dialog';
 import './SchemaDialog.css';
 
 interface Row {
@@ -50,36 +51,45 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
   const valueRows = rows.filter((r) => r.type !== 'image' && r.name.trim());
   const nameValueRow = valueRows.find((r) => r.id === nameValueId);
   const [nextId, setNextId] = useState(schema.fields.length);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const menu = useContextMenu();
   const [picker, setPicker] = useState<{ id: number; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const rowEls = useRef(new Map<number, HTMLDivElement>());
-  const [confirmDel, setConfirmDel] = useState<{ row: Row; filled: number; empty: number } | null>(null);
   const [removals, setRemovals] = useState<FieldRemoval[]>([]);
-  const overlay = useRef<'confirm' | 'picker' | null>(null);
-  overlay.current = confirmDel ? 'confirm' : picker ? 'picker' : null;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (overlay.current === 'confirm') setConfirmDel(null);
-      else if (overlay.current === 'picker') setPicker(null);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const patch = (id: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const removeRow = (row: Row, mode?: FieldRemoval['mode']) => {
     setRows((rs) => rs.filter((x) => x.id !== row.id));
     if (picker?.id === row.id) setPicker(null);
     if (mode && row.from !== undefined) setRemovals((list) => [...list.filter((x) => x.key !== row.from), { key: row.from!, mode }]);
   };
-  const askRemove = (row: Row) => {
+  const askRemove = async (row: Row) => {
     const key = row.from;
     const having = key === undefined ? [] : cards.flatMap((c) => c.fields.filter((f) => f.key === key));
     if (having.length === 0) return removeRow(row);
     const filled = having.filter((f) => f.value.trim() !== '').length;
-    setConfirmDel({ row, filled, empty: having.length - filled });
+    const empty = having.length - filled;
+    const choice = await ask<FieldRemoval['mode'] | 'keep' | null>({
+      title: `刪除欄位「${row.from}」`,
+      message: `共有 ${having.length} 張卡有這個欄位：${filled} 張有填內容，${empty} 張是空的。\n選完要按「儲存」才會真的改卡片。`,
+      buttons: [
+        { label: '只從範本移除', detail: '卡片上的欄位全部保留，只是不再強制每張卡都要有。', value: 'keep', primary: true },
+        {
+          label: '移除，並刪掉沒填內容的',
+          detail: empty === 0 ? '每張卡都有填內容，沒有可以刪的。' : `空的 ${empty} 張卡拿掉這個欄位，有填內容的保留。`,
+          value: 'empty',
+          disabled: empty === 0,
+        },
+        {
+          label: '移除，並從所有卡片刪掉',
+          detail: filled > 0 ? `${filled} 張卡已填的內容也會一起刪除，不能復原。` : '每張卡的這個欄位都是空的。',
+          value: 'all',
+          danger: true,
+        },
+        { label: '取消', value: null },
+      ],
+      cancel: null,
+    });
+    if (choice) removeRow(row, choice === 'keep' ? undefined : choice);
   };
   const add = (name: string) => {
     setRows((rs) => [...rs, { id: nextId, name, param: '', group: rs[rs.length - 1]?.group ?? '' }]); // 新欄位沿用最後一個欄位的分類
@@ -111,15 +121,10 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
   const specialOf = (name: string) => specialFields.find((f) => f.name === name.trim())?.description;
   const openAddMenu = (e: React.MouseEvent) => {
     if (specialFields.length === 0) return add('');
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setMenu({
-      x: box.left,
-      y: box.bottom + 2,
-      items: [
-        ...specialFields.map((f) => ({ label: f.name, disabled: rows.some((r) => r.name.trim() === f.name), onClick: () => add(f.name) })),
-        { label: '自訂欄位', onClick: () => add('') },
-      ],
-    });
+    menu.below(e.currentTarget as HTMLElement, [
+      ...specialFields.map((f) => ({ label: f.name, disabled: rows.some((r) => r.name.trim() === f.name), onClick: () => add(f.name) })),
+      { label: '自訂欄位', onClick: () => add('') },
+    ]);
   };
   const openPicker = (id: number, e: React.MouseEvent) => {
     const at = pickerPosition(e.currentTarget as HTMLElement);
@@ -166,22 +171,43 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
     onSave(nameParam.trim(), nameParam.trim() && nameValueRow ? nameValueRow.name.trim() : '', out, removals);
     onClose();
   };
+  // 有改過才問：關掉前要儲存、放棄，還是繼續改
+  const snapshot = JSON.stringify([nameParam, nameValueId, rows, removals]);
+  const initial = useRef(snapshot);
+  const tryClose = async () => {
+    if (snapshot === initial.current) return onClose();
+    const choice = await ask({
+      title: `${title}的欄位設定`,
+      message: '欄位設定改過了，還沒儲存。',
+      buttons: [
+        ...(error ? [] : [{ label: '儲存', value: 'save' as const, primary: true }]),
+        { label: '不儲存', value: 'discard' as const },
+        { label: '繼續編輯', value: 'stay' as const },
+      ],
+      cancel: 'stay' as const,
+    });
+    if (choice === 'save') save();
+    else if (choice === 'discard') onClose();
+  };
   return (
-    <div
-      className="schema-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title={
+        <>
+          {title}的欄位設定
+          <span className="schema-help" data-tip={HELP}>ⓘ</span>
+        </>
+      }
+      label={`${title}的欄位設定`}
+      onClose={() => void tryClose()}
+      className="schema-panel"
+      footer={
+        <DialogButtons>
+          <DialogButton primary disabled={!!error} onClick={save}>儲存</DialogButton>
+          <DialogButton onClick={() => void tryClose()}>取消</DialogButton>
+        </DialogButtons>
+      }
     >
-      <div className="schema-panel" spellCheck={false} role="dialog" aria-label={`${title}的欄位設定`}>
-        <div className="schema-header">
-          <span className="schema-title">
-            {title}的欄位設定
-            <span className="schema-help" title={HELP}>ⓘ</span>
-          </span>
-          <button type="button" className="schema-close" onClick={onClose} title="關閉">×</button>
-        </div>
-        <div className="schema-body">
+        <div spellCheck={false}>
           <div className="schema-note">每張卡都一定會有這些欄位；填了指令參數，劇本指令就能選它的內容。按住左邊的 ⋮⋮ 可以上下拖曳排序。</div>
           <div className="schema-table">
             <div className="schema-row schema-head">
@@ -196,7 +222,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
             </div>
             <div className="schema-row">
               <span className="schema-grip" />
-              <span className="schema-icon" title="名稱這一列不能移動或刪除"><Icon icon={icon} /></span>
+              <span className="schema-icon" data-tip="名稱這一列不能移動或刪除"><Icon icon={icon} /></span>
               <span className="schema-col"><span className="schema-fixed">名稱</span></span>
               <span className="schema-type" />
               <span className="schema-fold" />
@@ -223,7 +249,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                   <select
                     className="schema-input"
                     value={nameValueRow ? String(nameValueRow.id) : ''}
-                    title="劇本裡照樣顯示卡片名稱；選了欄位，檔案裡寫的是那個欄位的值（例如顯示「紗季」、寫入 saki）"
+                    data-tip="劇本裡照樣顯示卡片名稱；選了欄位，檔案裡寫的是那個欄位的值（例如顯示「紗季」、寫入 saki）"
                     onChange={(e) => setNameValueId(e.target.value === '' ? null : Number(e.target.value))}
                   >
                     <option value="">名稱</option>
@@ -242,17 +268,17 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                 <div
                   className={`schema-row${dragging === r.id ? ' dragging' : ''}`}
                   key={r.id}
-                  title={specialOf(r.name)}
+                  data-tip={specialOf(r.name)}
                   ref={(el) => {
                     if (el) rowEls.current.set(r.id, el);
                     else rowEls.current.delete(r.id);
                   }}
                 >
-                  <span className="schema-grip" title="按住上下拖曳排序" onMouseDown={(e) => startDrag(r.id, e)}><Icon icon="gripper" /></span>
+                  <span className="schema-grip" data-tip="按住上下拖曳排序" onMouseDown={(e) => startDrag(r.id, e)}><Icon icon="gripper" /></span>
                   <button
                     type="button"
                     className={`schema-icon schema-icon-btn${def ? '' : ' no-icon'}${picker?.id === r.id ? ' open' : ''}`}
-                    title="選擇圖示和顏色"
+                    data-tip="選擇圖示和顏色"
                     onClick={(e) => openPicker(r.id, e)}
                   >
                     {def && <Icon icon={def} />}
@@ -270,7 +296,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                   <button
                     type="button"
                     className={`schema-type schema-type-btn${r.type === 'image' ? ' image' : ''}`}
-                    title="點一下切換：文字欄位／圖片欄位（圖片欄位放一張圖，存在專案的「圖片」資料夾）"
+                    data-tip="點一下切換：文字欄位／圖片欄位（圖片欄位放一張圖，存在專案的「圖片」資料夾）"
                     onClick={() => patch(r.id, { type: r.type === 'image' ? undefined : 'image' })}
                   >
                     {r.type === 'image' ? '圖片' : '文字'}
@@ -278,7 +304,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                   <button
                     type="button"
                     className={`schema-fold schema-fold-btn${r.collapsed ? ' on' : ''}`}
-                    title="新卡片這個欄位預設摺起來（已有的卡片不受影響）"
+                    data-tip="新卡片這個欄位預設摺起來（已有的卡片不受影響）"
                     onClick={() => patch(r.id, { collapsed: !r.collapsed })}
                   >
                     {r.collapsed ? '摺疊' : '展開'}
@@ -306,7 +332,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                       onChange={(param) => patch(r.id, { param })}
                     />
                   </span>
-                  <button type="button" className="schema-del" title="刪除這個欄位" onClick={() => askRemove(r)}><Icon icon="close" /></button>
+                  <button type="button" className="schema-del" data-tip="刪除這個欄位" onClick={() => void askRemove(r)}><Icon icon="close" /></button>
                 </div>
               );
             })}
@@ -314,11 +340,6 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
           <button type="button" className="schema-add" onClick={openAddMenu}>＋ 新增欄位</button>
           {error && <div className="schema-error">{error}</div>}
         </div>
-        <div className="schema-footer">
-          <button type="button" className="schema-btn" onClick={onClose}>取消</button>
-          <button type="button" className="schema-btn schema-btn-primary" disabled={!!error} onClick={save}>儲存</button>
-        </div>
-      </div>
       {picker && pickerRow && (
         <IconPicker
           x={picker.x}
@@ -330,45 +351,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
           onClose={() => setPicker(null)}
         />
       )}
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
-      {confirmDel && (
-        <div
-          className="close-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setConfirmDel(null);
-          }}
-        >
-          <div className="close-panel schema-confirm" role="dialog" aria-label="刪除欄位">
-            <div className="close-message">
-              要刪除欄位「{confirmDel.row.from}」嗎？
-              <div className="schema-confirm-detail">
-                共有 {confirmDel.filled + confirmDel.empty} 張卡有這個欄位：{confirmDel.filled} 張有填內容，{confirmDel.empty} 張是空的。
-              </div>
-            </div>
-            <div className="schema-confirm-options">
-              <button type="button" className="schema-confirm-option" autoFocus onClick={() => { removeRow(confirmDel.row); setConfirmDel(null); }}>
-                <b>只從範本移除</b>
-                <span>卡片上的欄位全部保留，只是不再強制每張卡都要有。</span>
-              </button>
-              <button
-                type="button"
-                className="schema-confirm-option"
-                disabled={confirmDel.empty === 0}
-                onClick={() => { removeRow(confirmDel.row, 'empty'); setConfirmDel(null); }}
-              >
-                <b>移除，並刪掉沒填內容的</b>
-                <span>{confirmDel.empty === 0 ? '每張卡都有填內容，沒有可以刪的。' : `空的 ${confirmDel.empty} 張卡拿掉這個欄位，有填內容的保留。`}</span>
-              </button>
-              <button type="button" className="schema-confirm-option danger" onClick={() => { removeRow(confirmDel.row, 'all'); setConfirmDel(null); }}>
-                <b>移除，並從所有卡片刪掉</b>
-                <span>{confirmDel.filled > 0 ? `${confirmDel.filled} 張卡已填的內容也會一起刪除，不能復原。` : '每張卡的這個欄位都是空的。'}</span>
-              </button>
-            </div>
-            <div className="close-buttons"><button type="button" className="close-btn" onClick={() => setConfirmDel(null)}>取消</button></div>
-            <div className="schema-confirm-note">選完要按欄位設定的「儲存」才會真的改卡片；按「取消」關掉欄位設定就什麼都不會變。</div>
-          </div>
-        </div>
-      )}
-    </div>
+      {menu.element}
+    </Dialog>
   );
 }

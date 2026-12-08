@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_FONT_FAMILY, DEFAULT_UI_FONT, FontSizeKey, LIMITS, Settings, resetSettings, updateSettings, useSettings } from '../settings';
 import FontPicker from './FontPicker';
 import './SettingsDialog.css';
-import { useKeys } from '../hooks';
+import { Dialog, DialogButton, DialogButtons, confirmAsk } from './Dialog';
 import Icon from './Icon';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -95,7 +95,7 @@ const CATEGORIES: { id: Category; label: string; icon: string; keys: (keyof Sett
   { id: 'look', label: '外觀', icon: 'symbol-color', keys: ['theme', 'uiZoom', 'uiFontFamily'] },
   { id: 'text', label: '內容文字', icon: 'text-size', keys: ['scriptFontFamily', 'scriptFontSize', 'sidebarFontSize', 'cardFontSize', 'viewerFontSize'] },
   { id: 'script', label: '劇本編輯器', icon: 'edit', keys: ['wordWrap', 'minimap', 'minimapScale'] },
-  { id: 'save', label: '存檔與專案', icon: 'save', keys: ['autoSave', 'openLastProject'] },
+  { id: 'save', label: '儲存與專案', icon: 'save', keys: ['autoSave', 'openLastProject'] },
   { id: 'external', label: '外部修改', icon: 'sparkle', keys: ['aiPlayback', 'aiSpeed', 'markExternal'] },
 ];
 let lastCategory: Category = 'look'; // 下次打開停在上次看的分類
@@ -104,18 +104,17 @@ const WHEEL_HINT = '在這個區域按住 Ctrl 滾滑鼠滾輪也可以調整';
 
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const s = useSettings();
-  useKeys((e) => e.key === 'Escape' && !document.querySelector('.font-dialog') && (onClose(), true), [onClose]); // 字型視窗開著時 Esc 只關它
   const [cat, setCatState] = useState<Category>(lastCategory);
   const setCat = (c: Category) => {
     lastCategory = c;
     setCatState(c);
   };
   const current = CATEGORIES.find((c) => c.id === cat)!;
-  const onResetAll = () => {
-    if (window.confirm('確定要把所有設定恢復成預設值嗎？')) resetSettings();
+  const onResetAll = async () => {
+    if (await confirmAsk('確定要把所有設定恢復成預設值嗎？', { ok: '恢復預設', danger: true })) resetSettings();
   };
-  const onResetCat = () => {
-    if (window.confirm(`確定要把「${current.label}」的設定恢復成預設值嗎？`)) resetSettings(current.keys);
+  const onResetCat = async () => {
+    if (await confirmAsk(`確定要把「${current.label}」的設定恢復成預設值嗎？`, { ok: '恢復預設', danger: true })) resetSettings(current.keys);
   };
   const fontRow = (key: FontSizeKey, label: string, hint: string) => (
     <Row label={label} hint={`${hint}；${WHEEL_HINT}`}>
@@ -124,17 +123,14 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
     </Row>
   );
   return (
-    <div
-      className="settings-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title="設定"
+      onClose={onClose}
+      className="settings-dialog"
+      width="min(980px, 100%)"
+      height="min(720px, 100%)"
+      footer={<DialogButtons left={<DialogButton onClick={() => void onResetAll()}>全部恢復預設</DialogButton>}>{null}</DialogButtons>}
     >
-      <div className="settings-panel" role="dialog" aria-label="設定">
-        <div className="settings-header">
-          <span className="settings-title">設定</span>
-          <button type="button" className="settings-close" onClick={onClose} title="關閉">×</button>
-        </div>
         <div className="settings-main">
           <nav className="settings-nav">
             {CATEGORIES.map((c) => (
@@ -146,7 +142,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="settings-body">
           <div className="settings-page-head">
             <span className="settings-page-title">{current.label}</span>
-            <button type="button" className="settings-link" onClick={onResetCat}>恢復這一類的預設</button>
+            <button type="button" className="settings-link" onClick={() => void onResetCat()}>恢復這一類的預設</button>
           </div>
           {cat === 'look' && (
             <>
@@ -209,7 +205,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           )}
           {cat === 'save' && (
             <>
-          <Row label="自動存檔" hint="關掉後要按 Ctrl+S（存目前的分頁）或 Ctrl+K S（全部存檔）才會存檔">
+          <Row label="自動儲存" hint="關掉後要按 Ctrl+S（儲存目前的分頁）或 Ctrl+K S（全部儲存）才會儲存">
             <Toggle checked={s.autoSave} onChange={(v) => updateSettings({ autoSave: v })} />
           </Row>
           <Row label="啟動時開啟上次的專案" hint="打開程式就直接回到上次的專案和分頁">
@@ -243,11 +239,6 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
         </div>
-        <div className="settings-footer">
-          <button type="button" className="settings-btn" onClick={onResetAll}>全部恢復預設</button>
-          <button type="button" className="settings-btn settings-btn-primary" onClick={onClose}>關閉</button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

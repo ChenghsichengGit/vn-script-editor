@@ -1,0 +1,1482 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`vnsToDoc / docToVns 往返 > 區塊種類 1`] = `
+{
+  "content": [
+    {
+      "attrs": {
+        "comment": false,
+        "indent": "",
+        "level": 1,
+        "sep": " ",
+      },
+      "content": [
+        {
+          "text": "序章",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "@bg 咖啡廳 in:fade",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "#show momoka 一般 center",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "\\桃花\\：歡迎光臨！ #name momoka",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "今天也是平凡的一天。",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "attrs": {
+        "comment": false,
+        "indent": "",
+        "level": 2,
+        "sep": " ",
+      },
+      "content": [
+        {
+          "text": "紗季登場",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "text": "#show saki 一般 left",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "紗季：早安。 #name saki",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "#show momoka 微笑 right",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "桃花：",
+          "type": "text",
+        },
+        {
+          "attrs": {
+            "base": "早安",
+            "rt": "おはよう",
+          },
+          "type": "ruby",
+        },
+        {
+          "text": "！",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "@wait 1.5",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@bg 不存在的背景",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "// 註解",
+          "type": "text",
+        },
+      ],
+      "type": "vnsComment",
+    },
+    {
+      "content": [
+        {
+          "text": "台詞 #unknown 這行有錯",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "@wait abc",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@fade default red 2",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@fade default notacolor",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@flag maybe",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@flag true note:hello",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "#show momoka 哭 center",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "#show 紗季 一般 left",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "{壞掉的|標音",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "text": "#show momoka 一般 center out",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+    {
+      "content": [
+        {
+          "text": "@bg none",
+          "type": "text",
+        },
+      ],
+      "type": "vnsCommand",
+    },
+  ],
+  "type": "doc",
+}
+`;
+
+exports[`設定卡檔案 > applySchema / orderEntries 1`] = `
+[
+  {
+    "collapsed": true,
+    "key": "a",
+    "value": "",
+  },
+  {
+    "key": "b",
+    "value": "1",
+  },
+  {
+    "key": "z",
+    "value": "2",
+  },
+]
+`;
+
+exports[`設定卡檔案 > applySchema / orderEntries 2`] = `
+[
+  {
+    "folder": "f1",
+    "kind": "folder",
+  },
+  {
+    "item": "丙",
+    "kind": "item",
+  },
+  {
+    "folder": "x/f2",
+    "kind": "folder",
+  },
+  {
+    "item": "乙",
+    "kind": "item",
+  },
+  {
+    "item": "甲",
+    "kind": "item",
+  },
+]
+`;
+
+exports[`設定卡檔案 > assetName 1`] = `
+[
+  "立繪_桃花_常服_一般",
+  "立繪_桃花_哭",
+  "背景_街",
+  "bgm_a.b",
+]
+`;
+
+exports[`設定卡檔案 > parse → serialize 1`] = `
+{
+  "detail": "# 標題
+內容",
+  "fields": [
+    {
+      "key": "年齡",
+      "value": "17",
+    },
+    {
+      "collapsed": true,
+      "key": "個性",
+      "value": "開朗
+迷糊",
+    },
+    {
+      "key": "立繪",
+      "type": "image",
+      "value": "[[立繪_a]]",
+    },
+  ],
+  "id": "x",
+  "memories": [
+    {
+      "kind": "稱呼",
+      "source": "",
+      "target": "小紅",
+      "text": "那個店員",
+      "time": "4/12",
+    },
+  ],
+  "name": "小明",
+}
+`;
+
+exports[`設定卡檔案 > parse → serialize 2`] = `
+"---
+name: 小明
+fields:
+  - key: 年齡
+    value: '17'
+  - key: 個性
+    value: |-
+      開朗
+      迷糊
+    collapsed: true
+  - key: 立繪
+    value: '[[立繪_a]]'
+    type: image
+memories:
+  - time: 4/12
+    target: 小紅
+    kind: 稱呼
+    text: 那個店員
+---
+
+# 標題
+內容"
+`;
+
+exports[`設定卡檔案 > 名稱 1`] = `
+[
+  "a_b",
+  "c_d_e_",
+  "  空白",
+  "#fade",
+]
+`;
+
+exports[`設定卡檔案 > 名稱 2`] = `
+[
+  "請輸入名稱",
+  null,
+  "名稱不能包含 \\ / : * ? " < > |",
+  "名稱結尾不能是點或空白",
+  null,
+]
+`;
+
+exports[`設定卡檔案 > 名稱 3`] = `
+[
+  "序章.vns",
+  "序章.vns",
+  "x.txt",
+]
+`;
+
+exports[`設定卡檔案 > 壞掉的檔案退回成純文字 1`] = `
+{
+  "detail": "沒有 front matter",
+  "fields": [],
+  "id": "y",
+  "name": "壞",
+}
+`;
+
+exports[`設定卡檔案 > 壞掉的檔案退回成純文字 2`] = `
+{
+  "detail": "---
+: [壞
+---
+內容",
+  "fields": [],
+  "id": "y",
+  "name": "壞",
+}
+`;
+
+exports[`設定卡檔案 > 標音 1`] = `
+[
+  {
+    "base": "漢字",
+    "end": 8,
+    "rt": "かんじ",
+    "start": 0,
+  },
+  {
+    "base": "a",
+    "end": 14,
+    "rt": "b",
+    "start": 9,
+  },
+]
+`;
+
+exports[`設定卡檔案 > 標音 2`] = `
+[
+  {
+    "end": 3,
+    "message": "標音少了「}」",
+    "start": 0,
+  },
+]
+`;
+
+exports[`預覽 > 步驟 1`] = `
+{
+  "steps": [
+    {
+      "cmds": [],
+      "kind": "title",
+      "level": 1,
+      "source": 0,
+      "text": "序章",
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 2,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "b",
+        },
+        {
+          "text": "g",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "咖",
+        },
+        {
+          "text": "啡",
+        },
+        {
+          "text": "廳",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "i",
+        },
+        {
+          "text": "n",
+        },
+        {
+          "text": ":",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": "e",
+        },
+      ],
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "source": 3,
+          "text": "#show momoka 一般 center",
+        },
+        {
+          "effects": [],
+          "problem": "沒有「#name」這個標籤（台詞裡的 # 會被當成標籤）",
+          "source": 4,
+          "text": "#name momoka",
+        },
+      ],
+      "kind": "line",
+      "name": "桃花",
+      "source": 4,
+      "units": [
+        {
+          "text": "歡",
+        },
+        {
+          "text": "迎",
+        },
+        {
+          "text": "光",
+        },
+        {
+          "text": "臨",
+        },
+        {
+          "text": "！",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 5,
+      "units": [
+        {
+          "text": "今",
+        },
+        {
+          "text": "天",
+        },
+        {
+          "text": "也",
+        },
+        {
+          "text": "是",
+        },
+        {
+          "text": "平",
+        },
+        {
+          "text": "凡",
+        },
+        {
+          "text": "的",
+        },
+        {
+          "text": "一",
+        },
+        {
+          "text": "天",
+        },
+        {
+          "text": "。",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "title",
+      "level": 2,
+      "source": 6,
+      "text": "紗季登場",
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "source": 7,
+          "text": "#show saki 一般 left",
+        },
+        {
+          "effects": [],
+          "problem": "沒有「#name」這個標籤（台詞裡的 # 會被當成標籤）",
+          "source": 8,
+          "text": "#name saki",
+        },
+      ],
+      "kind": "line",
+      "name": "紗季",
+      "source": 8,
+      "units": [
+        {
+          "text": "早",
+        },
+        {
+          "text": "安",
+        },
+        {
+          "text": "。",
+        },
+      ],
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "source": 9,
+          "text": "#show momoka 微笑 right",
+        },
+      ],
+      "kind": "line",
+      "name": "桃花",
+      "source": 10,
+      "units": [
+        {
+          "group": 0,
+          "rt": "おはよう",
+          "text": "早",
+        },
+        {
+          "group": 0,
+          "rt": "おはよう",
+          "text": "安",
+        },
+        {
+          "text": "！",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 11,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "w",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "i",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "1",
+        },
+        {
+          "text": ".",
+        },
+        {
+          "text": "5",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 12,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "b",
+        },
+        {
+          "text": "g",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "不",
+        },
+        {
+          "text": "存",
+        },
+        {
+          "text": "在",
+        },
+        {
+          "text": "的",
+        },
+        {
+          "text": "背",
+        },
+        {
+          "text": "景",
+        },
+      ],
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "problem": "沒有「#unknown」這個標籤（台詞裡的 # 會被當成標籤）",
+          "source": 14,
+          "text": "#unknown 這行有錯",
+        },
+      ],
+      "kind": "line",
+      "name": "",
+      "source": 14,
+      "units": [
+        {
+          "text": "台",
+        },
+        {
+          "text": "詞",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 15,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "w",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "i",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "b",
+        },
+        {
+          "text": "c",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 16,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "u",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "r",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "2",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 17,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "d",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "u",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "n",
+        },
+        {
+          "text": "o",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "c",
+        },
+        {
+          "text": "o",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "o",
+        },
+        {
+          "text": "r",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 18,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "g",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "m",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "y",
+        },
+        {
+          "text": "b",
+        },
+        {
+          "text": "e",
+        },
+      ],
+    },
+    {
+      "cmds": [],
+      "kind": "line",
+      "name": "",
+      "source": 19,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "f",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "a",
+        },
+        {
+          "text": "g",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": "r",
+        },
+        {
+          "text": "u",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "n",
+        },
+        {
+          "text": "o",
+        },
+        {
+          "text": "t",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": ":",
+        },
+        {
+          "text": "h",
+        },
+        {
+          "text": "e",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "l",
+        },
+        {
+          "text": "o",
+        },
+      ],
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "source": 20,
+          "text": "#show momoka 哭 center",
+        },
+        {
+          "effects": [],
+          "source": 21,
+          "text": "#show 紗季 一般 left",
+        },
+      ],
+      "kind": "line",
+      "name": "",
+      "source": 22,
+      "units": [
+        {
+          "text": "{",
+        },
+        {
+          "text": "壞",
+        },
+        {
+          "text": "掉",
+        },
+        {
+          "text": "的",
+        },
+        {
+          "text": "|",
+        },
+        {
+          "text": "標",
+        },
+        {
+          "text": "音",
+        },
+      ],
+    },
+    {
+      "cmds": [
+        {
+          "effects": [],
+          "source": 23,
+          "text": "#show momoka 一般 center out",
+        },
+      ],
+      "kind": "line",
+      "name": "",
+      "source": 24,
+      "units": [
+        {
+          "text": "@",
+        },
+        {
+          "text": "b",
+        },
+        {
+          "text": "g",
+        },
+        {
+          "text": " ",
+        },
+        {
+          "text": "n",
+        },
+        {
+          "text": "o",
+        },
+        {
+          "text": "n",
+        },
+        {
+          "text": "e",
+        },
+      ],
+    },
+  ],
+  "tail": [],
+}
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 1`] = `
+[
+  0,
+  [],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 2`] = `
+[
+  1,
+  [],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 3`] = `
+[
+  2,
+  [
+    [
+      "#show",
+      "momoka 一般 center",
+    ],
+    [
+      "#name",
+      "momoka",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 4`] = `
+[
+  3,
+  [
+    [
+      "#show",
+      "momoka 一般 center",
+    ],
+    [
+      "#name",
+      "momoka",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 5`] = `
+[
+  4,
+  [
+    [
+      "#show",
+      "momoka 一般 center",
+    ],
+    [
+      "#name",
+      "momoka",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 6`] = `
+[
+  5,
+  [
+    [
+      "#show",
+      "saki 一般 left",
+    ],
+    [
+      "#name",
+      "saki",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 7`] = `
+[
+  6,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 8`] = `
+[
+  7,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 9`] = `
+[
+  8,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 10`] = `
+[
+  9,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 11`] = `
+[
+  10,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 12`] = `
+[
+  11,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 13`] = `
+[
+  12,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 14`] = `
+[
+  13,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 15`] = `
+[
+  14,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#show",
+      "momoka 微笑 right",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 16`] = `
+[
+  15,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+    [
+      "#show",
+      "紗季 一般 left",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 17`] = `
+[
+  16,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+    [
+      "#show",
+      "momoka 一般 center out",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;
+
+exports[`預覽 > 每一步的狀態與畫面 18`] = `
+[
+  17,
+  [
+    [
+      "#name",
+      "saki",
+    ],
+    [
+      "#unknown",
+      "這行有錯",
+    ],
+    [
+      "#show",
+      "momoka 一般 center out",
+    ],
+  ],
+  {
+    "sprites": [],
+  },
+  [],
+]
+`;

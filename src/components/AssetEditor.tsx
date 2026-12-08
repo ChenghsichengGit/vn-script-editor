@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AssetSource, assetName, attachAssetFile, closeAsset, confirmDetach, detachAssetFile, nameProblem, renameAsset, splitExt, takeAssetNameFocus, updateAssetInfo, useAssets, useOpenAsset } from '../assets';
 import { imageSrc } from '../images';
+import { folderBase } from '../paths';
 import { ASSETS_ID, sectionMeta } from '../sections';
-import { errorText, useKeys } from '../hooks';
+import { errorText } from '../hooks';
+import { Dialog, DialogButton, confirmAsk } from './Dialog';
 import { openImageViewer } from './ImageViewer';
 import Icon from './Icon';
 
@@ -16,7 +18,7 @@ export default function AssetEditorHost() {
 function AssetEditor({ path }: { path: string }) {
   const tree = useAssets();
   const asset = tree.categories.flatMap((c) => c.assets).find((a) => a.path === path);
-  const file = path.slice(path.lastIndexOf('/') + 1);
+  const file = folderBase(path);
   const [stem, ext] = asset?.missing ? [file, ''] : splitExt(file);
   const [draft, setDraft] = useState(stem);
   const [error, setError] = useState<string | null>(null);
@@ -29,8 +31,6 @@ function AssetEditor({ path }: { path: string }) {
   useEffect(() => {
     if (asset && takeAssetNameFocus(path)) window.setTimeout(() => (nameRef.current?.focus(), nameRef.current?.select()), 0);
   }, [asset, path]);
-  // Esc：上面還開著看圖視窗時先讓它關
-  useKeys((e) => e.key === 'Escape' && !document.querySelector('.image-viewer') && (closeAsset(), true), []);
 
   const commitName = async () => {
     const name = draft.trim();
@@ -44,13 +44,13 @@ function AssetEditor({ path }: { path: string }) {
   };
   const giveFile = async (source: AssetSource) => {
     const name = source.kind === 'file' ? source.file.name : source.path.replace(/\\/g, '/').split('/').pop();
-    if (!asset?.missing && !window.confirm(`要用「${name}」換掉現在的檔案嗎？\n原本的檔案會從硬碟刪除，名稱不變。`)) return;
+    if (!asset?.missing && !(await confirmAsk(`要用「${name}」換掉現在的檔案嗎？\n原本的檔案會從硬碟刪除，名稱不變。`, { ok: '換掉', danger: true }))) return;
     setBusy(true);
     setFileError(await attachAssetFile(path, source));
     setBusy(false);
   };
   const detach = async () => {
-    if (!window.confirm(confirmDetach(file))) return;
+    if (!(await confirmAsk(confirmDetach(file), { ok: '拿掉', danger: true }))) return;
     setBusy(true);
     setFileError(await detachAssetFile(path));
     setBusy(false);
@@ -91,17 +91,17 @@ function AssetEditor({ path }: { path: string }) {
           <div className={`asset-editor-preview none missing${dropping ? ' dropping' : ''}`} {...dropProps}>
             <Icon icon="file-media" />
             <span>還沒有檔案</span>
-            <button type="button" className="close-btn primary" disabled={busy} onClick={() => void pick()}>選擇檔案…</button>
+            <DialogButton primary disabled={busy} onClick={() => void pick()}>選擇檔案…</DialogButton>
             <span className="asset-editor-hint">或從檔案總管把檔案拖到這裡</span>
           </div>
         ) : (
           <div className={`asset-editor-drop${dropping ? ' dropping' : ''}`} {...dropProps}>
             {asset.image ? (
-              <button type="button" className="asset-editor-preview" title="點一下放大；把檔案拖到這裡可以更換" onClick={() => openImageViewer(asset.path)}>
+              <button type="button" className="asset-editor-preview" data-tip="點一下放大；把檔案拖到這裡可以更換" onClick={() => openImageViewer(asset.path)}>
                 <img src={imageSrc(asset.path)} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
               </button>
             ) : (
-              <div className="asset-editor-preview none" title="把檔案拖到這裡可以更換">
+              <div className="asset-editor-preview none" data-tip="把檔案拖到這裡可以更換">
                 <Icon icon="file" />
                 <span>{ext ? `${ext.slice(1).toUpperCase()} 檔案` : '檔案'}</span>
               </div>
@@ -191,17 +191,17 @@ function AssetEditor({ path }: { path: string }) {
     );
   }
   return (
-    <div className="memory-viewer asset-dialog" onClick={(e) => e.target === e.currentTarget && closeAsset()}>
-      <div className="memory-viewer-box" spellCheck={false}>
-        <div className="memory-viewer-head">
-          <span className="memory-viewer-title">
-            <Icon icon={sectionMeta(ASSETS_ID).icon} /> {asset ? asset.note || asset.label : file}
-          </span>
-          <span className="memory-viewer-spacer" />
-          <button type="button" className="icon-btn" title="關閉（Esc）" onClick={closeAsset}><Icon icon="close" /></button>
-        </div>
-        <div className="memory-viewer-body asset-dialog-body">{body}</div>
-      </div>
-    </div>
+    <Dialog
+      className="asset-dialog"
+      onClose={closeAsset}
+      width="min(640px, calc(100% - 32px))"
+      title={
+        <span className="memory-viewer-title">
+          <Icon icon={sectionMeta(ASSETS_ID).icon} /> {asset ? asset.note || asset.label : file}
+        </span>
+      }
+    >
+      <div className="asset-dialog-body" spellCheck={false}>{body}</div>
+    </Dialog>
   );
 }

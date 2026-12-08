@@ -2,8 +2,10 @@
 import { useRef, useState } from 'react';
 import { Asset, openAsset, placeRel, placeTitles, useAssets } from '../assets';
 import { imageSrc } from '../images';
+import { compareZhNumeric } from '../model';
 import { ASSETS_ID, sectionMeta } from '../sections';
-import { eventChannel, readJSON, useKeys, writeJSON } from '../hooks';
+import { eventChannel, readJSON, writeJSON } from '../hooks';
+import { Dialog } from './Dialog';
 
 const OPEN_KEY = 'vn-asset-viewer-expanded'; // 展開的資料夾（placeRel）；沒記到的都收著（新資料夾也是）
 import { useCtrlWheel } from '../settings';
@@ -25,7 +27,7 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
   const [filter, setFilter] = useState('');
   const boxRef = useRef<HTMLDivElement>(null);
   useCtrlWheel(boxRef, 'viewerFontSize');
-  useKeys((e) => e.key === 'Escape' && (filter ? setFilter('') : onClose(), true), [onClose, filter]);
+  const close = () => (filter ? setFilter('') : onClose()); // Esc：先清掉篩選，再按才關
   const [expanded, setExpanded] = useState(() => new Set(Array.isArray(readJSON(OPEN_KEY)) ? (readJSON(OPEN_KEY) as string[]) : []));
   const saveExpanded = (next: Set<string>) => (setExpanded(next), writeJSON(OPEN_KEY, [...next]));
   const q = filter.trim().toLowerCase();
@@ -47,7 +49,7 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
     });
     return list.sort((a, b) => {
       for (let i = 0; i < Math.min(a.segs.length, b.segs.length); i++) {
-        const c = a.segs[i].localeCompare(b.segs[i], 'zh-Hant', { numeric: true });
+        const c = compareZhNumeric(a.segs[i], b.segs[i]);
         if (c) return c;
       }
       return a.segs.length - b.segs.length;
@@ -77,17 +79,17 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
     else openAsset(a.path);
   };
   return (
-    <div className="memory-viewer asset-viewer" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <Dialog className="memory-viewer asset-viewer" label="資源" showClose={false} onClose={close} width="min(1200px, calc(100% - 32px))" height="min(860px, calc(100% - 32px))">
       <div className="memory-viewer-box" ref={boxRef}>
         <div className="memory-viewer-head">
           <span className="memory-viewer-title">
             <Icon icon={sectionMeta(ASSETS_ID).icon} /> {onPick ? `選擇資源圖片（${total}）` : `資源（${total}）`}
           </span>
           <span className="memory-viewer-spacer" />
-          <button type="button" className="icon-btn" title="全部摺疊" disabled={!!q} onClick={foldAll}><Icon icon="collapse-all" /></button>
-          <button type="button" className="icon-btn" title="全部展開" disabled={!!q} onClick={unfoldAll}><Icon icon="expand-all" /></button>
+          <button type="button" className="icon-btn" data-tip="全部摺疊" disabled={!!q} onClick={foldAll}><Icon icon="collapse-all" /></button>
+          <button type="button" className="icon-btn" data-tip="全部展開" disabled={!!q} onClick={unfoldAll}><Icon icon="expand-all" /></button>
           <input className="asset-viewer-filter" autoFocus value={filter} placeholder="用顯示名稱或檔名篩選…" onChange={(e) => setFilter(e.target.value)} />
-          <button type="button" className="icon-btn" title="關閉（Esc）" onClick={onClose}><Icon icon="close" /></button>
+          <button type="button" className="icon-btn" data-tip="關閉（Esc）" onClick={onClose}><Icon icon="close" /></button>
         </div>
         <div className="memory-viewer-body">
           {groups.length === 0 && <div className="asset-viewer-empty">{q ? '沒有符合的資源。' : onPick ? '資源裡還沒有圖片。' : '還沒有資源。'}</div>}
@@ -96,7 +98,7 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
               <button
                 type="button"
                 className={`asset-viewer-path${isFolded(g.key) ? ' folded' : ''}`}
-                title={`${isFolded(g.key) ? '展開' : '摺疊'}（按住 Alt：連底下的資料夾一起）`}
+                data-tip={`${isFolded(g.key) ? '展開' : '摺疊'}（按住 Alt：連底下的資料夾一起）`}
                 disabled={!!q}
                 onClick={(e) => toggle(g.key, e.altKey)}
               >
@@ -112,7 +114,7 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
                     key={a.path}
                     type="button"
                     className={`asset-viewer-item${a.missing ? ' missing' : ''}`}
-                    title={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}${a.missing ? '\n還沒有檔案' : `\n${a.path}`}${a.desc ? `\n\n${a.desc}` : ''}`}
+                    data-tip={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}${a.missing ? '\n還沒有檔案' : `\n${a.path}`}${a.desc ? `\n\n${a.desc}` : ''}`}
                     onClick={() => open(a)}
                   >
                     <span className="asset-viewer-thumb">
@@ -134,6 +136,6 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
           ))}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

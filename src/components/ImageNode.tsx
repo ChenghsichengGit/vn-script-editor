@@ -43,8 +43,8 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         <div className="rich-image-missing">找不到圖片：{src}</div>
       ) : (
         <span className="rich-image-box" style={shown ? { width: shown } : undefined}>
-          <img ref={imgRef} src={imageSrc(src)} alt={alt ?? ''} title={src} draggable={false} onError={() => setBroken(true)} />
-          {editor.isEditable && <span className="rich-image-handle" title="拖曳調整寬度" onMouseDown={startResize} />}
+          <img ref={imgRef} src={imageSrc(src)} alt={alt ?? ''} data-tip={src} draggable={false} onError={() => setBroken(true)} />
+          {editor.isEditable && <span className="rich-image-handle" data-tip="拖曳調整寬度" onMouseDown={startResize} />}
         </span>
       )}
     </NodeViewWrapper>

@@ -1,9 +1,12 @@
 // 專案資料夾的讀寫：透過 window.api（src/platform.ts → Tauri 主程式）存取使用者硬碟上的資料夾
 
-import { dump, load } from 'js-yaml';
-import { Card, CardSectionId, Field, ItemOrder, MEMORY_KINDS, Memory, SchemaField, Scenes, Schemas, SectionId, defaultSchemas } from './model';
+import { Card, CardSectionId, ItemOrder, SchemaField, Scenes, Schemas, SectionId, compareZh, defaultSchemas } from './model';
 import { cleanFieldColor, cleanFieldIcon } from './fieldIcons';
 import { FILES_SECTION, SectionDef, SectionRemoval, normalizeSections } from './sections';
+import { baseName, folderBase, isInFolder, joinFolder, joinPath, parentFolder } from './paths';
+import { parseCard, serializeCard } from './cardFile';
+export * from './cardFile'; // 搬出去的部分，舊的引用照樣能用
+export { baseName, folderBase, isInFolder, joinFolder, joinPath, parentFolder }; // 舊的引用照樣能用
 
 export interface ScriptFile {
   name: string; // 含副檔名，例如 "第一章.vns"
@@ -78,15 +81,6 @@ function normalizeSchemas(raw: unknown, ids: CardSectionId[]): Schemas {
   return out;
 }
 
-export function joinPath(base: string, ...parts: string[]): string {
-  return [base.replace(/[\\/]+$/, ''), ...parts].join('/');
-}
-
-export function baseName(p: string): string {
-  const trimmed = p.replace(/[\\/]+$/, '');
-  return trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1) || trimmed;
-}
-
 export const pickFolder = () => window.api.pickFolder();
 
 export async function assertProject(root: string): Promise<void> {
@@ -122,10 +116,6 @@ export function validateName(raw: string): string | null {
   return null;
 }
 
-export const parentFolder = (folder: string) => folder.slice(0, Math.max(0, folder.lastIndexOf('/')));
-export const folderBase = (folder: string) => folder.slice(folder.lastIndexOf('/') + 1);
-export const joinFolder = (parent: string, name: string) => (parent ? `${parent}/${name}` : name);
-export const isInFolder = (folder: string, ancestor: string) => folder === ancestor || folder.startsWith(ancestor + '/');
 // 子卡片：和卡片同一層、名稱跟卡片檔名一樣的資料夾，裡面的卡就是這張卡的子卡片
 export const childFolderOf = (card: { name: string; folder?: string }) => joinFolder(card.folder ?? '', sanitizeName(card.name));
 export const findChildFolder = (folders: string[], card: { name: string; folder?: string }) => {
@@ -135,62 +125,6 @@ export const findChildFolder = (folders: string[], card: { name: string; folder?
 
 export const withScriptExt = (name: string) => (/\.[^./\\]+$/.test(name) ? name : name + '.vns');
 
-const FRONT_MATTER = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-
-function parseCard(id: string, fileName: string, text: string): Card {
-  const baseName = fileName.replace(/\.md$/i, '');
-  const fallback: Card = { id, name: baseName, fields: [], detail: text };
-  const m = FRONT_MATTER.exec(text);
-  if (!m) return fallback;
-  let meta: unknown;
-  try {
-    meta = load(m[1]);
-  } catch {
-    return fallback;
-  }
-  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return fallback;
-  const obj = meta as Record<string, unknown>;
-  const name = obj.name != null && String(obj.name).trim() !== '' ? String(obj.name) : baseName;
-  const fields: Field[] = [];
-  if (Array.isArray(obj.fields)) {
-    for (const f of obj.fields) {
-      if (f === null || typeof f !== 'object') continue;
-      const r = f as Record<string, unknown>;
-      const field: Field = { key: r.key == null ? '' : String(r.key), value: r.value == null ? '' : String(r.value) };
-      if (r.collapsed === true) field.collapsed = true;
-      if (r.type === 'image') field.type = 'image';
-      fields.push(field);
-    }
-  }
-  const memories: Memory[] = [];
-  if (Array.isArray(obj.memories)) {
-    const str = (v: unknown) => (v == null ? '' : String(v));
-    for (const x of obj.memories) {
-      if (x === null || typeof x !== 'object') continue;
-      const r = x as Record<string, unknown>;
-      const kind = MEMORY_KINDS.find((k) => k === r.kind) ?? '事件';
-      memories.push({ time: str(r.time), target: str(r.target), kind, text: str(r.text), source: str(r.source) });
-    }
-  }
-  const detail = text.slice(m[0].length).replace(/^\r?\n/, '');
-  return { id, name, fields, detail, ...(memories.length > 0 && { memories }) };
-}
-
-function serializeCard(card: Card): string {
-  const fields = card.fields.map((f) => {
-    const out: Record<string, unknown> = { key: f.key, value: f.value };
-    if (f.collapsed) out.collapsed = true; // 沒摺疊就不寫
-    if (f.type === 'image') out.type = 'image'; // 文字欄位不寫
-    return out;
-  });
-  const memories = (card.memories ?? []).map((mem) => {
-    const out: Record<string, string> = { time: mem.time, target: mem.target, kind: mem.kind, text: mem.text, source: mem.source };
-    for (const k of ['time', 'target', 'source'] as const) if (!out[k]) delete out[k];
-    return out;
-  });
-  const yaml = dump({ name: card.name, fields, ...(memories.length > 0 && { memories }) }, { lineWidth: -1 });
-  return `---\n${yaml}---\n\n${card.detail}`;
-}
 
 async function removeFile(path: string): Promise<void> {
   if (await window.api.exists(path)) await window.api.remove(path);
@@ -204,7 +138,7 @@ async function scanTree(
   if (!(await window.api.exists(dirPath))) return out;
   const walk = async (abs: string, rel: string) => {
     const entries = await window.api.listDir(abs);
-    entries.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    entries.sort((a, b) => compareZh(a.name, b.name));
     for (const entry of entries) {
       if (entry.kind === 'directory') {
         if (entry.name.startsWith('.')) continue;

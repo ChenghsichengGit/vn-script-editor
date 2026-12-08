@@ -8,7 +8,7 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
     <a
       className="field-link"
       href={href}
-      title={href}
+      data-tip={href}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation(); // 不要觸發所在那一列的展開／收合、放大

@@ -1,0 +1,1932 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`checkScript > 整份範例劇本的問題 1`] = `
+[
+  {
+    "endColumn": 11,
+    "line": 13,
+    "message": "沒有「不存在的背景」這個背景",
+    "startColumn": 5,
+  },
+  {
+    "endColumn": 12,
+    "line": 15,
+    "message": "沒有「#unknown」這個標籤（台詞裡的 # 會被當成標籤）",
+    "startColumn": 4,
+  },
+  {
+    "endColumn": 10,
+    "line": 16,
+    "message": "參數錯誤",
+    "startColumn": 7,
+  },
+  {
+    "endColumn": 24,
+    "line": 18,
+    "message": "要填顏色名稱或 #色號",
+    "startColumn": 15,
+  },
+  {
+    "endColumn": 12,
+    "line": 19,
+    "message": "參數錯誤",
+    "startColumn": 7,
+  },
+  {
+    "endColumn": 15,
+    "line": 21,
+    "message": "momoka沒有「哭」這個表情",
+    "startColumn": 14,
+  },
+  {
+    "endColumn": 8,
+    "line": 23,
+    "message": "標音少了「}」",
+    "startColumn": 1,
+  },
+  {
+    "endColumn": 9,
+    "line": 25,
+    "message": "沒有「none」這個背景",
+    "startColumn": 5,
+  },
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 1`] = `
+[
+  "= 序章",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 2`] = `
+[
+  "",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 3`] = `
+[
+  "@bg 咖啡廳 in:fade",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 4`] = `
+[
+  "#show momoka 一般 center",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 5`] = `
+[
+  "\\桃花\\：歡迎光臨！ #name momoka",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 6`] = `
+[
+  "今天也是平凡的一天。",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 7`] = `
+[
+  "== 紗季登場",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 8`] = `
+[
+  "#show saki 一般 left",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 9`] = `
+[
+  "紗季：早安。 #name saki",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 10`] = `
+[
+  "#show momoka 微笑 right",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 11`] = `
+[
+  "桃花：{早安|おはよう}！",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 12`] = `
+[
+  "@wait 1.5",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 13`] = `
+[
+  "@bg 不存在的背景",
+  [
+    {
+      "endColumn": 11,
+      "line": 1,
+      "message": "沒有「不存在的背景」這個背景",
+      "startColumn": 5,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 14`] = `
+[
+  "// 註解",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 15`] = `
+[
+  "台詞 #unknown 這行有錯",
+  [
+    {
+      "endColumn": 12,
+      "line": 1,
+      "message": "沒有「#unknown」這個標籤（台詞裡的 # 會被當成標籤）",
+      "startColumn": 4,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 16`] = `
+[
+  "@wait abc",
+  [
+    {
+      "endColumn": 10,
+      "line": 1,
+      "message": "參數錯誤",
+      "startColumn": 7,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 17`] = `
+[
+  "@fade default red 2",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 18`] = `
+[
+  "@fade default notacolor",
+  [
+    {
+      "endColumn": 24,
+      "line": 1,
+      "message": "要填顏色名稱或 #色號",
+      "startColumn": 15,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 19`] = `
+[
+  "@flag maybe",
+  [
+    {
+      "endColumn": 12,
+      "line": 1,
+      "message": "參數錯誤",
+      "startColumn": 7,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 20`] = `
+[
+  "@flag true note:hello",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 21`] = `
+[
+  "#show momoka 哭 center",
+  [
+    {
+      "endColumn": 15,
+      "line": 1,
+      "message": "momoka沒有「哭」這個表情",
+      "startColumn": 14,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 22`] = `
+[
+  "#show 紗季 一般 left",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 23`] = `
+[
+  "{壞掉的|標音",
+  [
+    {
+      "endColumn": 8,
+      "line": 1,
+      "message": "標音少了「}」",
+      "startColumn": 1,
+    },
+  ],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 24`] = `
+[
+  "#show momoka 一般 center out",
+  [],
+]
+`;
+
+exports[`checkScript > 每行單獨檢查 25`] = `
+[
+  "@bg none",
+  [
+    {
+      "endColumn": 9,
+      "line": 1,
+      "message": "沒有「none」這個背景",
+      "startColumn": 5,
+    },
+  ],
+]
+`;
+
+exports[`completionsAt > "#" 1`] = `
+{
+  "from": 0,
+  "items": [
+    "#show | #show  | command | R | #show [角色] [表情] [at] <out>",
+    "#name | #name  | command | R | #name [角色]",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#name " 1`] = `
+{
+  "from": 6,
+  "items": [
+    "momoka | momoka | value |  | 角色／桃花",
+    "saki | saki | value |  | 角色／紗季",
+    "角色_momoka_表情_一般 | 角色_momoka_表情_一般 | value |  | 資源／角色／momoka／表情",
+    "角色_momoka_表情_微笑 | 角色_momoka_表情_微笑 | value |  | 資源／角色／momoka／表情",
+    "角色_saki_表情_一般 | 角色_saki_表情_一般 | value |  | 資源／角色／saki／表情",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#sh" 1`] = `
+{
+  "from": 0,
+  "items": [
+    "#show | #show  | command | R | #show [角色] [表情] [at] <out>",
+    "#name | #name  | command | R | #name [角色]",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#show " 1`] = `
+{
+  "from": 6,
+  "items": [
+    "momoka | momoka  | value | R | 角色／桃花",
+    "saki | saki  | value | R | 角色／紗季",
+    "角色_momoka_表情_一般 | 角色_momoka_表情_一般  | value | R | 資源／角色／momoka／表情",
+    "角色_momoka_表情_微笑 | 角色_momoka_表情_微笑  | value | R | 資源／角色／momoka／表情",
+    "角色_saki_表情_一般 | 角色_saki_表情_一般  | value | R | 資源／角色／saki／表情",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#show momoka " 1`] = `
+{
+  "from": 13,
+  "items": [
+    "一般 | 一般  | value | R | 資源／角色／momoka／表情",
+    "微笑 | 微笑  | value | R | 資源／角色／momoka／表情",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#show momoka 一般 " 1`] = `
+{
+  "from": 16,
+  "items": [],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "#show momoka 一般 center " 1`] = `
+{
+  "from": 23,
+  "items": [
+    "out | out | value |  | 選項",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@" 1`] = `
+{
+  "from": 0,
+  "items": [
+    "@bg | @bg  | command | R | @bg [背景] <in:cut/fade>",
+    "@wait | @wait  | command | R | @wait [time:float]",
+    "@fade | @fade  | command | R | @fade in [time:int?]（共 3 種寫法）",
+    "@flag | @flag  | command | R | @flag [on:bool] <note:text>",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@b" 1`] = `
+{
+  "from": 0,
+  "items": [
+    "@bg | @bg  | command | R | @bg [背景] <in:cut/fade>",
+    "@wait | @wait  | command | R | @wait [time:float]",
+    "@fade | @fade  | command | R | @fade in [time:int?]（共 3 種寫法）",
+    "@flag | @flag  | command | R | @flag [on:bool] <note:text>",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@bg " 1`] = `
+{
+  "from": 4,
+  "items": [
+    "咖啡廳 | 咖啡廳  | value | R | 資源／背景",
+    "街道 | 街道  | value | R | 資源／背景",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@bg 咖" 1`] = `
+{
+  "from": 4,
+  "items": [
+    "咖啡廳 | 咖啡廳  | value | R | 資源／背景",
+    "街道 | 街道  | value | R | 資源／背景",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@bg 咖啡廳 " 1`] = `
+{
+  "from": 8,
+  "items": [
+    "in: | in: | value | R | 轉場　cut／fade",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@bg 咖啡廳 in:" 1`] = `
+{
+  "from": 8,
+  "items": [
+    "in:cut | in:cut | value |  | 轉場",
+    "in:fade | in:fade | value |  | 轉場",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@fade " 1`] = `
+{
+  "from": 6,
+  "items": [
+    "in | in  | value | R | 淡入",
+    "out | out  | value | R | 淡出",
+    "default | default  | value | R | 淡到顏色",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@fade default " 1`] = `
+{
+  "from": 14,
+  "items": [
+    "white | white  | value | R | 白",
+    "black | black  | value | R | 黑",
+    "gray | gray  | value | R | 灰",
+    "red | red  | value | R | 紅",
+    "orange | orange  | value | R | 橘",
+    "yellow | yellow  | value | R | 黃",
+    "green | green  | value | R | 綠",
+    "cyan | cyan  | value | R | 青",
+    "blue | blue  | value | R | 藍",
+    "purple | purple  | value | R | 紫",
+    "magenta | magenta  | value | R | 洋紅",
+    "pink | pink  | value | R | 粉紅",
+    "brown | brown  | value | R | 棕",
+    "transparent | transparent  | value | R | 透明",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@fade default r" 1`] = `
+{
+  "from": 14,
+  "items": [
+    "white | white  | value | R | 白",
+    "black | black  | value | R | 黑",
+    "gray | gray  | value | R | 灰",
+    "red | red  | value | R | 紅",
+    "orange | orange  | value | R | 橘",
+    "yellow | yellow  | value | R | 黃",
+    "green | green  | value | R | 綠",
+    "cyan | cyan  | value | R | 青",
+    "blue | blue  | value | R | 藍",
+    "purple | purple  | value | R | 紫",
+    "magenta | magenta  | value | R | 洋紅",
+    "pink | pink  | value | R | 粉紅",
+    "brown | brown  | value | R | 棕",
+    "transparent | transparent  | value | R | 透明",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@flag " 1`] = `
+{
+  "from": 6,
+  "items": [
+    "true | true  | value | R | 是",
+    "false | false  | value | R | 否",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@flag true " 1`] = `
+{
+  "from": 11,
+  "items": [
+    "note: | note: | value | R | text",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "@wait " 1`] = `
+{
+  "from": 6,
+  "items": [],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "\\\\" 1`] = `
+{
+  "from": 1,
+  "items": [
+    "角色 |  | category | R | 3 個",
+    "世界觀 |  | category | R | 1 個",
+  ],
+  "mark": true,
+}
+`;
+
+exports[`completionsAt > "\\\\桃" 1`] = `
+{
+  "from": 1,
+  "items": [
+    "桃花 | 桃花\\ | mark |  | 角色／桃花",
+    "紗季 | 紗季\\ | mark |  | 角色／紗季",
+    "無名 | 無名\\ | mark |  | 角色／無名",
+    "咖啡廳 | 咖啡廳\\ | mark |  | 世界觀／咖啡廳",
+  ],
+  "mark": true,
+}
+`;
+
+exports[`completionsAt > "台詞 #" 1`] = `
+{
+  "from": 3,
+  "items": [
+    "#show | #show  | command | R | #show [角色] [表情] [at] <out>",
+    "#name | #name  | command | R | #name [角色]",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "台詞 #na" 1`] = `
+{
+  "from": 3,
+  "items": [
+    "#show | #show  | command | R | #show [角色] [表情] [at] <out>",
+    "#name | #name  | command | R | #name [角色]",
+  ],
+  "mark": undefined,
+}
+`;
+
+exports[`completionsAt > "台詞\\\\紗" 1`] = `
+{
+  "from": 3,
+  "items": [
+    "桃花 | 桃花\\ | mark |  | 角色／桃花",
+    "紗季 | 紗季\\ | mark |  | 角色／紗季",
+    "無名 | 無名\\ | mark |  | 角色／無名",
+    "咖啡廳 | 咖啡廳\\ | mark |  | 世界觀／咖啡廳",
+  ],
+  "mark": true,
+}
+`;
+
+exports[`paramHint > "#show momoka " 1`] = `
+{
+  "current": 2,
+  "more": 0,
+  "note": "表情",
+  "tokens": [
+    "#show",
+    "[角色]",
+    "[表情]",
+    "[at]",
+    "<out>",
+  ],
+}
+`;
+
+exports[`paramHint > "// @bg " 1`] = `null`;
+
+exports[`paramHint > "@bg " 1`] = `
+{
+  "current": 1,
+  "more": 0,
+  "note": "背景",
+  "tokens": [
+    "@bg",
+    "[背景]",
+    "<in:cut/fade>",
+  ],
+}
+`;
+
+exports[`paramHint > "@bg 咖" 1`] = `
+{
+  "current": 1,
+  "more": 0,
+  "note": "背景",
+  "tokens": [
+    "@bg",
+    "[背景]",
+    "<in:cut/fade>",
+  ],
+}
+`;
+
+exports[`paramHint > "@bg 咖啡廳 " 1`] = `
+{
+  "current": -1,
+  "more": 0,
+  "note": "",
+  "tokens": [
+    "@bg",
+    "[背景]",
+    "<in:cut/fade>",
+  ],
+}
+`;
+
+exports[`paramHint > "@bg 咖啡廳 in:" 1`] = `
+{
+  "current": 2,
+  "more": 0,
+  "note": "轉場　只能填 cut／fade　可以不寫",
+  "tokens": [
+    "@bg",
+    "[背景]",
+    "<in:cut/fade>",
+  ],
+}
+`;
+
+exports[`paramHint > "@bg" 1`] = `null`;
+
+exports[`paramHint > "@fade " 1`] = `
+{
+  "current": 1,
+  "more": 2,
+  "note": "in：淡入",
+  "tokens": [
+    "@fade",
+    "in",
+    "[time:int?]",
+  ],
+}
+`;
+
+exports[`paramHint > "@fade default red " 1`] = `
+{
+  "current": 3,
+  "more": 0,
+  "note": "time　整數，例如 3、-1　可以不寫",
+  "tokens": [
+    "@fade",
+    "default",
+    "[c:color]",
+    "[time:int=0]",
+  ],
+}
+`;
+
+exports[`paramHint > "@nope " 1`] = `null`;
+
+exports[`paramHint > "@wait " 1`] = `
+{
+  "current": 1,
+  "more": 0,
+  "note": "time　小數，例如 0.5",
+  "tokens": [
+    "@wait",
+    "[time:float]",
+  ],
+}
+`;
+
+exports[`paramHint > "台詞 #name " 1`] = `
+{
+  "current": 1,
+  "more": 0,
+  "note": "角色",
+  "tokens": [
+    "#name",
+    "[角色]",
+  ],
+}
+`;
+
+exports[`名稱與晶片 > colorSpots / colorCss 1`] = `
+[
+  {
+    "css": "#ff0000",
+    "start": 14,
+  },
+]
+`;
+
+exports[`名稱與晶片 > colorSpots / colorCss 2`] = `
+[
+  {
+    "css": "#ff8800",
+    "start": 14,
+  },
+]
+`;
+
+exports[`名稱與晶片 > colorSpots / colorCss 3`] = `
+[
+  "#ff0000",
+  "#f80",
+  "#ff8800",
+  "#ff880080",
+  null,
+  null,
+]
+`;
+
+exports[`名稱與晶片 > displayNameFixes 1`] = `
+[
+  "#show 桃花 一般 center",
+  [
+    {
+      "end": 8,
+      "name": "momoka",
+      "start": 6,
+    },
+  ],
+  [
+    {
+      "end": 8,
+      "name": "momoka",
+      "start": 6,
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > displayNameFixes 2`] = `
+[
+  "#show 紗季 一般 left",
+  [
+    {
+      "end": 8,
+      "name": "saki",
+      "start": 6,
+    },
+  ],
+  [
+    {
+      "end": 8,
+      "name": "saki",
+      "start": 6,
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > displayNameFixes 3`] = `
+[
+  "台詞 #name 桃花",
+  [
+    {
+      "end": 11,
+      "name": "momoka",
+      "start": 9,
+    },
+  ],
+  [
+    {
+      "end": 11,
+      "name": "momoka",
+      "start": 9,
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > displayNameFixes 4`] = `
+[
+  "#show momoka 一般 center",
+  [],
+  [],
+]
+`;
+
+exports[`名稱與晶片 > displayNameFixes 5`] = `
+[
+  "@bg 咖啡廳",
+  [],
+  [],
+]
+`;
+
+exports[`名稱與晶片 > missingHint 1`] = `
+[
+  "#show ",
+  {
+    "label": "缺 角色、表情、at",
+    "more": 0,
+  },
+]
+`;
+
+exports[`名稱與晶片 > missingHint 2`] = `
+[
+  "#show momoka",
+  {
+    "label": "缺 表情、at",
+    "more": 0,
+  },
+]
+`;
+
+exports[`名稱與晶片 > missingHint 3`] = `
+[
+  "@fade default",
+  {
+    "label": "缺 c",
+    "more": 0,
+  },
+]
+`;
+
+exports[`名稱與晶片 > missingHint 4`] = `
+[
+  "@wait",
+  {
+    "label": "缺 time",
+    "more": 0,
+  },
+]
+`;
+
+exports[`名稱與晶片 > missingHint 5`] = `
+[
+  "@bg 咖啡廳",
+  null,
+]
+`;
+
+exports[`名稱與晶片 > paramValueSpots 1`] = `
+[
+  {
+    "end": 12,
+    "start": 6,
+  },
+  {
+    "end": 35,
+    "start": 29,
+  },
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 1`] = `
+[
+  "= 序章",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 2`] = `
+[
+  "",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 3`] = `
+[
+  "@bg 咖啡廳 in:fade",
+  [
+    {
+      "end": 7,
+      "image": "資源/背景/咖啡廳.png",
+      "key": "a資源/背景/咖啡廳.png 咖啡廳 true true",
+      "kind": "asset",
+      "label": "咖啡廳",
+      "mark": false,
+      "start": 4,
+      "target": {
+        "kind": "asset",
+        "path": "資源/背景/咖啡廳.png",
+      },
+      "tip": "背景_咖啡廳
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 4`] = `
+[
+  "#show momoka 一般 center",
+  [
+    {
+      "color": "green",
+      "end": 12,
+      "key": "c桃花 c1 green 角色／桃花 false",
+      "kind": "card",
+      "label": "桃花",
+      "mark": false,
+      "start": 6,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "momoka
+角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+    {
+      "end": 15,
+      "image": "資源/角色/momoka/表情/一般.png",
+      "key": "a資源/角色/momoka/表情/一般.png 一般 true true",
+      "kind": "asset",
+      "label": "一般",
+      "mark": false,
+      "start": 13,
+      "target": {
+        "kind": "asset",
+        "path": "資源/角色/momoka/表情/一般.png",
+      },
+      "tip": "角色_momoka_表情_一般
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 5`] = `
+[
+  "\\桃花\\：歡迎光臨！ #name momoka",
+  [
+    {
+      "color": "green",
+      "end": 4,
+      "key": "c桃花 c1 green 角色／桃花 true",
+      "kind": "card",
+      "label": "桃花",
+      "mark": true,
+      "start": 0,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+    {
+      "color": "green",
+      "end": 23,
+      "key": "c桃花 c1 green 角色／桃花 false",
+      "kind": "card",
+      "label": "桃花",
+      "mark": false,
+      "start": 17,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "momoka
+角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 6`] = `
+[
+  "今天也是平凡的一天。",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 7`] = `
+[
+  "== 紗季登場",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 8`] = `
+[
+  "#show saki 一般 left",
+  [
+    {
+      "color": "green",
+      "end": 10,
+      "key": "c紗季 c2 green 角色／紗季 false",
+      "kind": "card",
+      "label": "紗季",
+      "mark": false,
+      "start": 6,
+      "target": {
+        "id": "c2",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "saki
+角色／紗季
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+    {
+      "end": 13,
+      "image": "資源/角色/saki/表情/一般.png",
+      "key": "a資源/角色/saki/表情/一般.png 一般 true true",
+      "kind": "asset",
+      "label": "一般",
+      "mark": false,
+      "start": 11,
+      "target": {
+        "kind": "asset",
+        "path": "資源/角色/saki/表情/一般.png",
+      },
+      "tip": "角色_saki_表情_一般
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 9`] = `
+[
+  "紗季：早安。 #name saki",
+  [
+    {
+      "color": "green",
+      "end": 17,
+      "key": "c紗季 c2 green 角色／紗季 false",
+      "kind": "card",
+      "label": "紗季",
+      "mark": false,
+      "start": 13,
+      "target": {
+        "id": "c2",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "saki
+角色／紗季
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 10`] = `
+[
+  "#show momoka 微笑 right",
+  [
+    {
+      "color": "green",
+      "end": 12,
+      "key": "c桃花 c1 green 角色／桃花 false",
+      "kind": "card",
+      "label": "桃花",
+      "mark": false,
+      "start": 6,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "momoka
+角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+    {
+      "end": 15,
+      "image": "資源/角色/momoka/表情/微笑.png",
+      "key": "a資源/角色/momoka/表情/微笑.png 微笑 true true",
+      "kind": "asset",
+      "label": "微笑",
+      "mark": false,
+      "start": 13,
+      "target": {
+        "kind": "asset",
+        "path": "資源/角色/momoka/表情/微笑.png",
+      },
+      "tip": "角色_momoka_表情_微笑
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 11`] = `
+[
+  "桃花：{早安|おはよう}！",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 12`] = `
+[
+  "@wait 1.5",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 13`] = `
+[
+  "@bg 不存在的背景",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 14`] = `
+[
+  "// 註解",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 15`] = `
+[
+  "台詞 #unknown 這行有錯",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 16`] = `
+[
+  "@wait abc",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 17`] = `
+[
+  "@fade default red 2",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 18`] = `
+[
+  "@fade default notacolor",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 19`] = `
+[
+  "@flag maybe",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 20`] = `
+[
+  "@flag true note:hello",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 21`] = `
+[
+  "#show momoka 哭 center",
+  [
+    {
+      "color": "green",
+      "end": 12,
+      "key": "c桃花 c1 green 角色／桃花 false",
+      "kind": "card",
+      "label": "桃花",
+      "mark": false,
+      "start": 6,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "momoka
+角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 22`] = `
+[
+  "#show 紗季 一般 left",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 23`] = `
+[
+  "{壞掉的|標音",
+  [],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 24`] = `
+[
+  "#show momoka 一般 center out",
+  [
+    {
+      "color": "green",
+      "end": 12,
+      "key": "c桃花 c1 green 角色／桃花 false",
+      "kind": "card",
+      "label": "桃花",
+      "mark": false,
+      "start": 6,
+      "target": {
+        "id": "c1",
+        "kind": "card",
+        "section": "characters",
+      },
+      "tip": "momoka
+角色／桃花
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+    {
+      "end": 15,
+      "image": "資源/角色/momoka/表情/一般.png",
+      "key": "a資源/角色/momoka/表情/一般.png 一般 true true",
+      "kind": "asset",
+      "label": "一般",
+      "mark": false,
+      "start": 13,
+      "target": {
+        "kind": "asset",
+        "path": "資源/角色/momoka/表情/一般.png",
+      },
+      "tip": "角色_momoka_表情_一般
+點一下選取・Enter／▾ 換別的・F2 改原文・Ctrl＋點開詳情",
+    },
+  ],
+]
+`;
+
+exports[`名稱與晶片 > scriptChips 25`] = `
+[
+  "@bg none",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 1`] = `
+[
+  "資",
+  {
+    "from": 0,
+    "items": [
+      {
+        "detail": "資源資料夾裡的路徑：可以填的值 = 那些資料夾裡的檔名",
+        "insert": "資源/",
+        "label": "資源/",
+      },
+    ],
+    "to": 1,
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 2`] = `
+[
+  "資源/",
+  {
+    "from": 3,
+    "items": [
+      {
+        "detail": "資料夾",
+        "insert": "背景",
+        "label": "背景",
+      },
+      {
+        "detail": "資料夾",
+        "insert": "角色",
+        "label": "角色",
+      },
+      {
+        "detail": "換成同一行 [角色] 填的值（沒填 = 任何幾層）",
+        "insert": "{角色}",
+        "label": "{角色}",
+      },
+      {
+        "detail": "換成同一行 [at] 填的值（沒填 = 任何幾層）",
+        "insert": "{at}",
+        "label": "{at}",
+      },
+      {
+        "detail": "任何一層資料夾",
+        "insert": "*",
+        "label": "*",
+      },
+      {
+        "detail": "任何幾層資料夾（可以沒有）",
+        "insert": "**",
+        "label": "**",
+      },
+    ],
+    "to": 3,
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 3`] = `
+[
+  "資源/角色/",
+  {
+    "from": 6,
+    "items": [
+      {
+        "detail": "資料夾",
+        "insert": "momoka",
+        "label": "momoka",
+      },
+      {
+        "detail": "資料夾",
+        "insert": "saki",
+        "label": "saki",
+      },
+      {
+        "detail": "換成同一行 [角色] 填的值（沒填 = 任何幾層）",
+        "insert": "{角色}",
+        "label": "{角色}",
+      },
+      {
+        "detail": "換成同一行 [at] 填的值（沒填 = 任何幾層）",
+        "insert": "{at}",
+        "label": "{at}",
+      },
+      {
+        "detail": "任何一層資料夾",
+        "insert": "*",
+        "label": "*",
+      },
+      {
+        "detail": "任何幾層資料夾（可以沒有）",
+        "insert": "**",
+        "label": "**",
+      },
+    ],
+    "to": 6,
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 4`] = `
+[
+  "資源/角色/{",
+  {
+    "from": 6,
+    "items": [
+      {
+        "detail": "換成同一行 [角色] 填的值（沒填 = 任何幾層）",
+        "insert": "{角色}",
+        "label": "{角色}",
+      },
+      {
+        "detail": "換成同一行 [at] 填的值（沒填 = 任何幾層）",
+        "insert": "{at}",
+        "label": "{at}",
+      },
+    ],
+    "to": 7,
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 5`] = `
+[
+  "資源/角色/{角色}/表情",
+  {
+    "count": 2,
+    "folders": false,
+    "kind": "path",
+    "params": [
+      "角色",
+    ],
+    "sample": [
+      "一般",
+      "微笑",
+    ],
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 6`] = `
+[
+  "資源/不存在",
+  {
+    "kind": "missing",
+  },
+]
+`;
+
+exports[`指令卡欄位 > assetPathSuggest / refFieldStatus 7`] = `
+[
+  "一般
+微笑",
+  {
+    "kind": "list",
+    "values": [
+      "一般",
+      "微笑",
+    ],
+  },
+]
+`;
+
+exports[`指令卡欄位 > bracketParts / bracketSuggest 1`] = `
+[
+  {
+    "assetCategory": true,
+    "from": 6,
+    "name": "角色",
+    "nameFrom": 7,
+    "nameTo": 9,
+    "rest": "",
+    "sources": [
+      "角色的名稱（寫入「英文名」）",
+      "資源／角色",
+    ],
+    "title": "角色",
+    "to": 10,
+  },
+  {
+    "assetCategory": false,
+    "from": 11,
+    "name": "表情",
+    "nameFrom": 12,
+    "nameTo": 14,
+    "rest": "",
+    "sources": [],
+    "title": "表情",
+    "to": 15,
+  },
+  {
+    "assetCategory": false,
+    "from": 16,
+    "name": "at",
+    "nameFrom": 17,
+    "nameTo": 19,
+    "rest": ":left/center/right",
+    "sources": [],
+    "title": "at",
+    "to": 38,
+  },
+]
+`;
+
+exports[`指令卡欄位 > bracketParts / bracketSuggest 2`] = `
+{
+  "from": 7,
+  "items": [
+    {
+      "detail": "角色的名稱（寫入「英文名」）、資源／角色",
+      "insert": "角色]",
+      "label": "角色",
+    },
+    {
+      "detail": "資源／背景",
+      "insert": "背景]",
+      "label": "背景",
+    },
+  ],
+  "to": 7,
+}
+`;
+
+exports[`指令卡欄位 > bracketParts / bracketSuggest 3`] = `
+{
+  "from": 9,
+  "items": [
+    {
+      "detail": "整數，例如 3、-1",
+      "insert": "int",
+      "label": "int",
+    },
+    {
+      "detail": "小數，例如 0.5",
+      "insert": "float",
+      "label": "float",
+    },
+    {
+      "detail": "任何文字",
+      "insert": "text",
+      "label": "text",
+    },
+    {
+      "detail": "任何文字（跟 text 一樣）",
+      "insert": "string",
+      "label": "string",
+    },
+    {
+      "detail": "只能填 true 或 false",
+      "insert": "bool",
+      "label": "bool",
+    },
+    {
+      "detail": "顏色：red、white… 或色號 #ff8800（# 標籤裡寫 ff8800）",
+      "insert": "color",
+      "label": "color",
+    },
+  ],
+  "to": 9,
+}
+`;
+
+exports[`指令卡欄位 > bracketParts / bracketSuggest 4`] = `
+{
+  "from": 9,
+  "items": [
+    {
+      "detail": "整數，例如 3、-1",
+      "insert": "int",
+      "label": "int",
+    },
+    {
+      "detail": "小數，例如 0.5",
+      "insert": "float",
+      "label": "float",
+    },
+    {
+      "detail": "任何文字",
+      "insert": "text",
+      "label": "text",
+    },
+    {
+      "detail": "任何文字（跟 text 一樣）",
+      "insert": "string",
+      "label": "string",
+    },
+    {
+      "detail": "只能填 true 或 false",
+      "insert": "bool",
+      "label": "bool",
+    },
+    {
+      "detail": "顏色：red、white… 或色號 #ff8800（# 標籤裡寫 ff8800）",
+      "insert": "color",
+      "label": "color",
+    },
+  ],
+  "to": 9,
+}
+`;
+
+exports[`指令卡欄位 > cardRefNames / usedParams 1`] = `
+[
+  "角色",
+  "表情",
+  "at",
+]
+`;
+
+exports[`指令卡欄位 > cardRefNames / usedParams 2`] = `
+[
+  [
+    "背景",
+    [
+      "@bg",
+    ],
+  ],
+  [
+    "角色",
+    [
+      "#show",
+      "#name",
+    ],
+  ],
+  [
+    "表情",
+    [
+      "#show",
+    ],
+  ],
+  [
+    "at",
+    [
+      "#show",
+    ],
+  ],
+  [
+    "time",
+    [
+      "@wait",
+      "@fade",
+    ],
+  ],
+  [
+    "c",
+    [
+      "@fade",
+    ],
+  ],
+  [
+    "on",
+    [
+      "@flag",
+    ],
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 1`] = `
+[
+  "= 序章",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 2`] = `
+[
+  "",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 3`] = `
+[
+  "@bg 咖啡廳 in:fade",
+  [
+    {
+      "image": "資源/背景/咖啡廳.png",
+      "kind": "bg",
+      "value": "咖啡廳",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 4`] = `
+[
+  "#show momoka 一般 center",
+  [
+    {
+      "image": "資源/角色/momoka/表情/一般.png",
+      "kind": "sprite",
+      "pos": "center",
+      "value": "一般",
+      "who": "momoka",
+    },
+    {
+      "kind": "speak",
+      "who": "momoka",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 5`] = `
+[
+  "\\桃花\\：歡迎光臨！ #name momoka",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 6`] = `
+[
+  "今天也是平凡的一天。",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 7`] = `
+[
+  "== 紗季登場",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 8`] = `
+[
+  "#show saki 一般 left",
+  [
+    {
+      "image": "資源/角色/saki/表情/一般.png",
+      "kind": "sprite",
+      "pos": "left",
+      "value": "一般",
+      "who": "saki",
+    },
+    {
+      "kind": "speak",
+      "who": "saki",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 9`] = `
+[
+  "紗季：早安。 #name saki",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 10`] = `
+[
+  "#show momoka 微笑 right",
+  [
+    {
+      "image": "資源/角色/momoka/表情/微笑.png",
+      "kind": "sprite",
+      "pos": "right",
+      "value": "微笑",
+      "who": "momoka",
+    },
+    {
+      "kind": "speak",
+      "who": "momoka",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 11`] = `
+[
+  "桃花：{早安|おはよう}！",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 12`] = `
+[
+  "@wait 1.5",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 13`] = `
+[
+  "@bg 不存在的背景",
+  [
+    {
+      "image": undefined,
+      "kind": "bg",
+      "value": "不存在的背景",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 14`] = `
+[
+  "// 註解",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 15`] = `
+[
+  "台詞 #unknown 這行有錯",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 16`] = `
+[
+  "@wait abc",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 17`] = `
+[
+  "@fade default red 2",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 18`] = `
+[
+  "@fade default notacolor",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 19`] = `
+[
+  "@flag maybe",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 20`] = `
+[
+  "@flag true note:hello",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 21`] = `
+[
+  "#show momoka 哭 center",
+  [
+    {
+      "image": undefined,
+      "kind": "sprite",
+      "pos": "center",
+      "value": "哭",
+      "who": "momoka",
+    },
+    {
+      "kind": "speak",
+      "who": "momoka",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 22`] = `
+[
+  "#show 紗季 一般 left",
+  [
+    {
+      "image": undefined,
+      "kind": "sprite",
+      "pos": "left",
+      "value": "一般",
+      "who": "紗季",
+    },
+    {
+      "kind": "speak",
+      "who": "紗季",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 23`] = `
+[
+  "{壞掉的|標音",
+  [],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 24`] = `
+[
+  "#show momoka 一般 center out",
+  [
+    {
+      "kind": "sprite-off",
+      "pos": "center",
+      "value": "一般",
+      "who": "momoka",
+    },
+    {
+      "kind": "speak",
+      "who": "momoka",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > previewEffects 25`] = `
+[
+  "@bg none",
+  [
+    {
+      "kind": "bg-off",
+    },
+  ],
+]
+`;
+
+exports[`指令卡欄位 > 預覽規則 1`] = `
+[
+  {
+    "kind": "bg",
+    "params": [
+      "背景",
+    ],
+  },
+  {
+    "kind": "cg",
+    "off": "out",
+    "params": [
+      "cg",
+    ],
+  },
+  {
+    "kind": "name",
+    "params": [
+      "show",
+      "角色",
+    ],
+  },
+  {
+    "kind": "sprite",
+    "off": "out",
+    "params": [
+      "表情",
+    ],
+    "pos": "at",
+    "who": "角色",
+  },
+  {
+    "kind": "speak",
+    "params": [
+      "角色",
+    ],
+  },
+]
+`;
+
+exports[`指令卡欄位 > 預覽規則 2`] = `
+[
+  "背景 [背景]",
+  "CG [cg] 拿掉 [out]",
+  "名字 [show] [角色]",
+  "立繪 [表情] 角色 [角色] 位置 [at] 拿掉 [out]",
+  "說話 [角色]",
+]
+`;

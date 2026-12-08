@@ -76,14 +76,14 @@ export const CardLinkNode = Node.create({
             dom.insertBefore(thumb, label);
           }
           label.textContent = assetTitle(asset);
-          dom.title = `${asset.note ? `${asset.note}（${asset.name}）` : asset.name}\n${editor.isEditable ? 'Ctrl＋點一下開啟這個資源，雙擊改連到哪裡' : '點一下開啟這個資源'}`;
+          dom.dataset.tip = `${asset.note ? `${asset.note}（${asset.name}）` : asset.name}\n${editor.isEditable ? 'Ctrl＋點一下開啟這個資源，雙擊改連到哪裡' : '點一下開啟這個資源'}`;
           return;
         }
         dom.className = `card-link${hit ? '' : ' missing'}`;
         icon.className = hit ? `codicon codicon-${hit.icon.name}` : 'codicon codicon-link';
         icon.style.color = hit?.icon.color ?? '';
         label.textContent = name;
-        dom.title = hit
+        dom.dataset.tip = hit
           ? editor.isEditable ? `Ctrl＋點一下看「${name}」，雙擊改連到哪張卡` : `看「${name}」`
           : `找不到「${name}」這張卡或資源`;
       };

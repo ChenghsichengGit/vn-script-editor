@@ -10,15 +10,16 @@ import {
   openAsset, placeRel, removeAsset, renameAsset, requestAssetNameFocus, splitExt, useOpenAsset,
 } from '../assets';
 import { imageSrc } from '../images';
-import { joinPath } from '../projectFiles';
+import { folderBase, joinPath, parentFolder } from '../paths';
 import { errorText } from '../hooks';
-import ContextMenu, { ContextMenuItem, SEP } from './ContextMenu';
+import { ContextMenuItem, SEP, useContextMenu } from './ContextMenu';
 import Icon from './Icon';
 import NameInput from './NameInput';
 import AssetImportDialog, { ImportItem } from './AssetImportDialog';
 import { FoldButton, SectionTitle, TreeProps, folderKey } from './SectionPanel';
 import { openImageViewer } from './ImageViewer';
 import { openAssetViewer } from './AssetViewer';
+import { confirmAsk, notify } from './Dialog';
 import { PathBar, SearchHead, TreeArrow, TreeToolbar, useTreeNav } from './TreeKit';
 
 interface Props extends TreeProps {
@@ -31,8 +32,6 @@ interface Props extends TreeProps {
 }
 
 const INDENT = 14;
-const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const DRAG_TYPE = ASSET_DRAG_TYPE;
 
 // 依類型篩選
@@ -62,7 +61,7 @@ const assetRowId = (path: string) => `a:${path}`;
 export default function AssetPanel(props: Props) {
   const { id, assets, projectRoot, collapsed, setCollapsed } = props;
   const meta = sectionMeta(id);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const menu = useContextMenu();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [importing, setImporting] = useState<{ place: AssetPlace; items: ImportItem[] } | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
@@ -70,7 +69,7 @@ export default function AssetPanel(props: Props) {
   const [types, setTypes] = useState<Set<Fav>>(new Set());
   const short = !!props.short && !props.floating && editing === null;
   const abs = (rel: string) => joinPath(projectRoot, ...rel.split('/'));
-  const fail = (what: string) => (e: unknown) => window.alert(`${what}：${errorText(e)}`);
+  const fail = (what: string) => (e: unknown) => void notify(`${what}：${errorText(e)}`);
   const reveal = (rel: string) => void window.api.revealPath(abs(rel)).catch(fail('無法在檔案總管中顯示'));
   const done = () => props.onRescanAssets();
   const searching = query.trim() !== '' || types.size > 0;
@@ -138,10 +137,10 @@ export default function AssetPanel(props: Props) {
         const place = { category: cat.name, folder };
         const rel = placeRel(place);
         if (editing?.mode === 'create' && editingPlaceRel === rel) out.push({ kind: 'create', id: 'create', depth, place, what: editing.kind, pick: false });
-        for (const f of cat.folders.filter((x) => parentOf(x) === folder)) {
+        for (const f of cat.folders.filter((x) => parentFolder(x) === folder)) {
           const sub = { category: cat.name, folder: f };
           const subRel = placeRel(sub);
-          const hasKids = cat.folders.some((x) => parentOf(x) === f) || cat.assets.some((a) => a.folder === f);
+          const hasKids = cat.folders.some((x) => parentFolder(x) === f) || cat.assets.some((a) => a.folder === f);
           const open = isOpen(sub);
           out.push({ kind: 'place', id: placeId(subRel), depth, place: sub, rel: subRel, isCat: false, hasKids, count: 0, kids: hasKids, open });
           if (open || editingPlaceRel === subRel) walk(f, depth + 1);
@@ -235,7 +234,7 @@ export default function AssetPanel(props: Props) {
         requestAssetNameFocus(added[0]);
         openAsset(added[0]);
       }
-      if (errors.length) window.alert(`有檔案沒有加入：\n${errors.join('\n')}`);
+      if (errors.length) void notify(`有檔案沒有加入：\n${errors.join('\n')}`);
     } catch (e) {
       fail('無法加入檔案')(e);
     }
@@ -243,7 +242,7 @@ export default function AssetPanel(props: Props) {
   const pickFiles = async (place: AssetPlace) => {
     try {
       const paths = await window.api.pickAssetFiles();
-      if (paths.length) setImporting({ place, items: paths.map((p) => ({ source: { kind: 'path', path: p }, original: baseOf(p.replace(/\\/g, '/')) })) });
+      if (paths.length) setImporting({ place, items: paths.map((p) => ({ source: { kind: 'path', path: p }, original: folderBase(p.replace(/\\/g, '/')) })) });
     } catch (e) {
       fail('無法選擇檔案')(e);
     }
@@ -265,7 +264,7 @@ export default function AssetPanel(props: Props) {
     setOpen(importing.place, true);
     setImporting(null);
     done();
-    if (errors.length) window.alert(`有檔案沒有加入：\n${errors.join('\n')}`);
+    if (errors.length) void notify(`有檔案沒有加入：\n${errors.join('\n')}`);
   };
   // 選到的項目換成相對路徑（資料夾裡的東西不重複算）
   const selectedRels = (ids: Iterable<string>) => {
@@ -277,20 +276,20 @@ export default function AssetPanel(props: Props) {
     return rels.filter((r) => !rels.some((o) => o !== r && r.startsWith(`${o}/`)));
   };
   const detach = async (a: Asset) => {
-    if (!window.confirm(confirmDetach(baseOf(a.path)))) return;
+    if (!(await confirmAsk(confirmDetach(folderBase(a.path)), { ok: '拿掉', danger: true }))) return;
     const problem = await detachAssetFile(a.path);
-    if (problem) window.alert(`無法拿掉檔案：${problem}`);
+    if (problem) void notify(`無法拿掉檔案：${problem}`);
   };
   const removeRels = async (rels: string[]) => {
     if (!rels.length) return;
     const label =
       rels.length === 1
         ? assetAt(rels[0])
-          ? `「${baseOf(rels[0])}」`
-          : `${rels[0].split('/').length === 2 ? '類別' : '資料夾'}「${baseOf(rels[0])}」以及裡面所有的檔案`
+          ? `「${folderBase(rels[0])}」`
+          : `${rels[0].split('/').length === 2 ? '類別' : '資料夾'}「${folderBase(rels[0])}」以及裡面所有的檔案`
         : `這 ${rels.length} 個項目${rels.some((r) => !assetAt(r)) ? '（資料夾連同裡面的檔案）' : ''}`;
     const onlyMissing = rels.every((r) => assetAt(r)?.missing);
-    if (!window.confirm(onlyMissing ? `要刪除${label}嗎？（還沒有檔案，只會刪掉記錄）` : `要刪除${label}嗎？\n會直接從硬碟刪除，無法復原。`)) return;
+    if (!(await confirmAsk(onlyMissing ? `要刪除${label}嗎？（還沒有檔案，只會刪掉記錄）` : `要刪除${label}嗎？\n會直接從硬碟刪除，無法復原。`, { ok: '刪除', danger: true }))) return;
     const errors: string[] = [];
     for (const rel of rels) {
       try {
@@ -300,42 +299,42 @@ export default function AssetPanel(props: Props) {
           dropAssetInfo(rel);
         }
       } catch (e) {
-        errors.push(`${baseOf(rel)}：${errorText(e)}`);
+        errors.push(`${folderBase(rel)}：${errorText(e)}`);
       }
     }
     nav.clear();
     done();
-    if (errors.length) window.alert(`刪除失敗：\n${errors.join('\n')}`);
+    if (errors.length) void notify(`刪除失敗：\n${errors.join('\n')}`);
   };
   const move = async (rels: string[], to: AssetPlace) => {
     const dest = placeRel(to);
     const errors: string[] = [];
     for (const rel of rels) {
-      if (parentOf(rel) === dest) continue;
+      if (parentFolder(rel) === dest) continue;
       if (rel.split('/').length === 2) {
-        errors.push(`「${baseOf(rel)}」是類別，不能搬進別的資料夾`);
+        errors.push(`「${folderBase(rel)}」是類別，不能搬進別的資料夾`);
         continue;
       }
       if (dest === rel || dest.startsWith(`${rel}/`)) {
-        errors.push(`「${baseOf(rel)}」不能搬進它自己裡面`);
+        errors.push(`「${folderBase(rel)}」不能搬進它自己裡面`);
         continue;
       }
-      if (taken(to, baseOf(rel))) {
-        errors.push(`「${baseOf(rel)}」那裡已經有同名的檔案或資料夾`);
+      if (taken(to, folderBase(rel))) {
+        errors.push(`「${folderBase(rel)}」那裡已經有同名的檔案或資料夾`);
         continue;
       }
       try {
-        if (!assetAt(rel)?.missing) await window.api.rename(abs(rel), abs(`${dest}/${baseOf(rel)}`)); // 還沒有檔案的只搬記錄
-        moveAssetInfo(rel, `${dest}/${baseOf(rel)}`);
-        assetMoved(rel, `${dest}/${baseOf(rel)}`);
+        if (!assetAt(rel)?.missing) await window.api.rename(abs(rel), abs(`${dest}/${folderBase(rel)}`)); // 還沒有檔案的只搬記錄
+        moveAssetInfo(rel, `${dest}/${folderBase(rel)}`);
+        assetMoved(rel, `${dest}/${folderBase(rel)}`);
       } catch (e) {
-        errors.push(`${baseOf(rel)}：${errorText(e)}`);
+        errors.push(`${folderBase(rel)}：${errorText(e)}`);
       }
     }
     setOpen(to, true);
     nav.clear();
     done();
-    if (errors.length) window.alert(`有項目沒有搬移：\n${errors.join('\n')}`);
+    if (errors.length) void notify(`有項目沒有搬移：\n${errors.join('\n')}`);
   };
 
   // ───── 選取、展開、打開 ─────
@@ -396,12 +395,7 @@ export default function AssetPanel(props: Props) {
   });
 
   // ───── 選單 ─────
-  const openMenuAt = (x: number, y: number, items: ContextMenuItem[]) => setMenu({ x, y, items });
-  const openMenu = (e: React.MouseEvent, items: ContextMenuItem[]) => {
-    e.preventDefault();
-    e.stopPropagation();
-    openMenuAt(e.clientX, e.clientY, items);
-  };
+  const openMenu = menu.open;
   const createItems = (place: AssetPlace | null): ContextMenuItem[] =>
     place
       ? [
@@ -438,7 +432,7 @@ export default function AssetPanel(props: Props) {
     if (rels.length > 1) {
       return openMenu(e, [
         { label: `刪除這 ${rels.length} 個項目`, onClick: () => void removeRels(rels) },
-        { label: '複製名稱', onClick: () => void navigator.clipboard.writeText(rels.map((r) => assetAt(r)?.name ?? baseOf(r)).join('\n')) },
+        { label: '複製名稱', onClick: () => void navigator.clipboard.writeText(rels.map((r) => assetAt(r)?.name ?? folderBase(r)).join('\n')) },
       ]);
     }
     if (row.kind === 'asset') {
@@ -501,8 +495,8 @@ export default function AssetPanel(props: Props) {
   const renamingRel = editing?.mode === 'rename' ? editing.rel : null;
   const renameInput = (rel: string, isFile: boolean) => (
     <NameInput
-      initial={baseOf(rel)}
-      selectTo={isFile && !assetAt(rel)?.missing ? splitExt(baseOf(rel))[0].length : undefined}
+      initial={folderBase(rel)}
+      selectTo={isFile && !assetAt(rel)?.missing ? splitExt(folderBase(rel))[0].length : undefined}
       onSubmit={(name) => renameAsset(rel, name.trim())}
       onClose={() => (setEditing(null), nav.focus())}
     />
@@ -558,7 +552,7 @@ export default function AssetPanel(props: Props) {
         <div
           key={row.id}
           className={`${cls}${dropKey === row.rel ? ' drop-target' : ''}`}
-          title={row.isCat ? `類別 = 指令參數 [${row.place.category}]（${row.count} 個）` : row.rel}
+          data-tip={row.isCat ? `類別 = 指令參數 [${row.place.category}]（${row.count} 個）` : row.rel}
           {...common}
           {...dragSource(row)}
           {...dropTarget(row.place, row.rel)}
@@ -575,8 +569,8 @@ export default function AssetPanel(props: Props) {
             />
           ) : (
             <span className="tree-label">
-              {folderNote(row.rel) || baseOf(row.rel)}
-              {folderNote(row.rel) && <span className="asset-note">{baseOf(row.rel)}</span>}
+              {folderNote(row.rel) || folderBase(row.rel)}
+              {folderNote(row.rel) && <span className="asset-note">{folderBase(row.rel)}</span>}
             </span>
           )}
           {row.isCat && <span className="asset-count">{row.count}</span>}
@@ -588,7 +582,7 @@ export default function AssetPanel(props: Props) {
       <div
         key={row.id}
         className={`${cls} asset-row${a.duplicate ? ' duplicate' : ''}${a.missing ? ' missing' : ''}`}
-        title={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}${a.desc.trim() ? `\n\n${a.desc.trim()}` : ''}`}
+        data-tip={`${a.note ? `${a.note}\n` : ''}寫入的名稱：${a.name}\n${a.missing ? '還沒有檔案（點兩下開啟，再選擇檔案）' : a.path}${a.duplicate ? '\n⚠ 有別的資源算出同一個名稱' : ''}${a.desc.trim() ? `\n\n${a.desc.trim()}` : ''}`}
         {...common}
         {...dragSource(row)}
         {...dropTarget({ category: a.category, folder: a.folder }, row.id)}
@@ -624,7 +618,7 @@ export default function AssetPanel(props: Props) {
         onMouseDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest('button')) props.onHeaderDrag(props.slot ?? id, e);
         }}
-        onContextMenu={(e) => openMenu(e, rootItems)}
+        onContextMenu={(e) => openMenu(e, [...rootItems, ...props.layoutMenu(props.slot ?? id)])}
       >
         {!props.floating && <FoldButton id={id} folded={props.folded.includes(id)} onFold={props.onFold} />}
         <SectionTitle id={id} slot={props.slot ?? id} stacks={props.stacks} title={meta.title} tip={`專案的「${ASSET_DIR}」資料夾：第一層是類別，類別名稱就是指令參數（例如 [立繪]）`} />
@@ -655,7 +649,7 @@ export default function AssetPanel(props: Props) {
         <>
           <TreeToolbar
             plusTip="建立：資源、資料夾、類別（加在選到的位置）"
-            onPlus={(x, y) => openMenuAt(x, y, plusItems())}
+            onPlus={(x, y) => menu.openAt(x, y, plusItems())}
             query={query}
             setQuery={setQuery}
             placeholder="搜尋顯示名稱或檔名"
@@ -665,10 +659,7 @@ export default function AssetPanel(props: Props) {
               type="button"
               className={`ap-filter${types.size ? ' on' : ''}`}
               data-tip="依類型篩選"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                openMenuAt(r.left, r.bottom + 2, typeItems());
-              }}
+              onClick={(e) => menu.below(e.currentTarget, typeItems())}
             >
               <Icon icon="list-flat" />
               {types.size > 0 && <span className="ap-badge">{types.size}</span>}
@@ -698,7 +689,7 @@ export default function AssetPanel(props: Props) {
           <PathBar icon={cur?.kind === 'asset' ? 'file-media' : 'folder'} text={pathText} count={selected.size} />
         </>
       )}
-      {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menu.items} />}
+      {menu.element}
       {importing && (
         <AssetImportDialog
           place={importing.place}

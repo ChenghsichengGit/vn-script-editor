@@ -12,7 +12,8 @@ import { CardImage } from './CardItem';
 import { RichTextView } from './RichTextEditor';
 import FieldText from './FieldText';
 import Icon, { IconDef } from './Icon';
-import { eventChannel, useKeys } from '../hooks';
+import { eventChannel } from '../hooks';
+import { Dialog } from './Dialog';
 import { useCtrlWheel } from '../settings';
 
 type View = 'data' | 'timeline' | 'relations';
@@ -76,8 +77,6 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
     if (v !== 'data') lastMemView = v;
     setViewState(v);
   };
-  // Esc：上面還開著看圖視窗時先讓它關
-  useKeys((e) => e.key === 'Escape' && !document.querySelector('.image-viewer') && (onClose(), true), [onClose]);
   const memories = card.memories ?? [];
   const { cut, setCut, shown } = useCut(memories);
   const hidden = memories.length - shown.length;
@@ -115,7 +114,7 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
     items.push({ kind: 'memory', m });
   });
   return (
-    <div className="memory-viewer" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <Dialog className="memory-viewer" label={card.name || '（未命名）'} showClose={false} onClose={onClose} width="min(980px, calc(100% - 32px))" height="min(720px, calc(100% - 32px))">
       <div className="memory-viewer-box" ref={boxRef}>
         <div className="memory-viewer-head">
           <span className="memory-viewer-title">
@@ -130,8 +129,8 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
           )}
           <span className="memory-viewer-spacer" />
           {hasMemory && <CutSelect memories={memories} cut={cut} onChange={setCut} />}
-          <button type="button" className="icon-btn" title={view === 'data' ? '在分頁中編輯' : '在分頁中編輯記憶'} onClick={edit}><Icon icon="edit" /></button>
-          <button type="button" className="icon-btn" title="關閉（Esc）" onClick={onClose}><Icon icon="close" /></button>
+          <button type="button" className="icon-btn" data-tip={view === 'data' ? '在分頁中編輯' : '在分頁中編輯記憶'} onClick={edit}><Icon icon="edit" /></button>
+          <button type="button" className="icon-btn" data-tip="關閉（Esc）" onClick={onClose}><Icon icon="close" /></button>
         </div>
         <div className="memory-viewer-body">
           {view === 'data' ? (
@@ -162,11 +161,11 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
                         {!it.source ? (
                           <span className="memory-dim">（沒有出處）</span>
                         ) : found ? (
-                          <button type="button" className="memory-link" title={`打開劇本「${it.source}」`} onClick={() => openSource(it.source)}>
+                          <button type="button" className="memory-link" data-tip={`打開劇本「${it.source}」`} onClick={() => openSource(it.source)}>
                             {it.source.replace(/\.[^./]+$/, '')}
                           </button>
                         ) : (
-                          <span className="memory-dim" title="找不到這個劇本">{it.source.replace(/\.[^./]+$/, '')}</span>
+                          <span className="memory-dim" data-tip="找不到這個劇本">{it.source.replace(/\.[^./]+$/, '')}</span>
                         )}
                       </span>
                       <span className={`memory-tl-axis${pos}`}><span className="memory-tl-dot big" /></span>
@@ -185,7 +184,7 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
                       <span className={`memory-tl-kind kind-${kind}`}>{m.kind}</span>
                       {m.target.trim() &&
                         (icon ? (
-                          <button type="button" className="memory-link" title={`看「${m.target}」`} onClick={() => openTarget(m.target)}>
+                          <button type="button" className="memory-link" data-tip={`看「${m.target}」`} onClick={() => openTarget(m.target)}>
                             <Icon icon={icon} /> {m.target}
                           </button>
                         ) : (
@@ -204,7 +203,7 @@ function MemoryViewer({ section, card, focus, initialView, cards, files, schemaF
           {hidden > 0 && <div className="memory-note">（之後還有 {hidden} 筆，「看到」選「全部」才會顯示）</div>}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -251,7 +250,7 @@ function CardData({ focus, card, schemaFields, memories, total, targetIcon, onRe
     if (focus === 'detail') detailRef.current?.scrollIntoView({ block: 'start' });
   }, []);
   const cardLink = (c: Card) => (
-    <button key={c.id} type="button" className="memory-link" title={`看「${c.name}」`} onClick={() => onOpenCard(c)}>
+    <button key={c.id} type="button" className="memory-link" data-tip={`看「${c.name}」`} onClick={() => onOpenCard(c)}>
       <Icon icon={icon} /> {c.name || '（未命名）'}
     </button>
   );
@@ -294,7 +293,7 @@ function CardData({ focus, card, schemaFields, memories, total, targetIcon, onRe
           {rels.length === 0 ? (
             <span className="memory-note">{total === 0 ? '還沒有記憶' : '到這裡為止還沒有關係'}</span>
           ) : (
-            <div className="card-mem" title="點一下看關係" onClick={onRelations}>
+            <div className="card-mem" data-tip="點一下看關係" onClick={onRelations}>
               {rels.map((r) => {
                 const icon = targetIcon(r.target);
                 return (

@@ -88,7 +88,7 @@ function compute(doc: PMNode): DiagState {
     if (!b) continue;
     const { parts, body } = partsOf(b.node);
     const prefix = lines[p.line - 1].length - body;
-    const attrs = { class: 'vns-problem', title: p.message };
+    const attrs = { class: 'vns-problem', 'data-tip': p.message };
     let from = Math.max(0, p.startColumn - 1 - prefix);
     let to = Math.min(body, p.endColumn - 1 - prefix);
     if (to <= from) {

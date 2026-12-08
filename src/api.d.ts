@@ -17,6 +17,8 @@ type MenuEvent =
   | { type: 'close-project' }
   | { type: 'open-settings' }
   | { type: 'close-tab' }
+  | { type: 'save' }
+  | { type: 'save-all' }
   | { type: 'copy-for-ai' }
   | { type: 'pack-project' }
   | { type: 'import-project' }

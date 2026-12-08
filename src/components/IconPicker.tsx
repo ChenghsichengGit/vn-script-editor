@@ -1,5 +1,6 @@
 import { FIELD_COLORS, FIELD_ICONS } from '../fieldIcons';
 import Icon from './Icon';
+import { useEscape } from '../hooks';
 
 export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = [], onChange, onClose }: {
   x: number;
@@ -11,6 +12,7 @@ export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = 
   onChange: (patch: { icon?: string; color?: string }) => void;
   onClose: () => void;
 }) {
+  useEscape(onClose); // Esc 只關圖示選擇，不關外面的對話框
   const icons = [...extraIcons.filter(([n]) => !FIELD_ICONS.some(([m]) => m === n)), ...FIELD_ICONS];
   return (
     <div
@@ -23,7 +25,7 @@ export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = 
         <div className="icon-picker-label">圖示</div>
         <div className="icon-picker-grid">
           {allowNone && (
-            <button type="button" className={`icon-picker-cell none${!icon ? ' on' : ''}`} title="無圖示" onClick={() => onChange({ icon: undefined })}>
+            <button type="button" className={`icon-picker-cell none${!icon ? ' on' : ''}`} data-tip="無圖示" onClick={() => onChange({ icon: undefined })}>
               無
             </button>
           )}
@@ -32,7 +34,7 @@ export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = 
               type="button"
               key={name}
               className={`icon-picker-cell${icon === name ? ' on' : ''}`}
-              title={label}
+              data-tip={label}
               onClick={() => onChange({ icon: name })}
             >
               <Icon icon={{ name, color: color ? `var(--pal-${color})` : undefined }} />
@@ -44,7 +46,7 @@ export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = 
           <button
             type="button"
             className={`icon-picker-swatch default${!color ? ' on' : ''}`}
-            title="預設（跟文字同色）"
+            data-tip="預設（跟文字同色）"
             onClick={() => onChange({ color: undefined })}
           />
           {FIELD_COLORS.map(([name, label]) => (
@@ -52,7 +54,7 @@ export default function IconPicker({ x, y, icon, color, allowNone, extraIcons = 
               type="button"
               key={name}
               className={`icon-picker-swatch${color === name ? ' on' : ''}`}
-              title={label}
+              data-tip={label}
               style={{ background: `var(--pal-${name})` }}
               onClick={() => onChange({ color: name, ...(icon ? {} : { icon: 'tag' }) })}
             />

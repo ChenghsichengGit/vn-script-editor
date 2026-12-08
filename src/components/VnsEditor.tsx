@@ -5,16 +5,12 @@
 // 存回去的文字由 vnsDoc.ts 轉換，跟原本的 .vns 格式完全一樣
 import { useEffect, useRef, useState } from 'react';
 import { BubbleMenu, Editor, EditorContent, useEditor } from '@tiptap/react';
-import { Extension, Node } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
-import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
-import { RubyNode, promptRuby } from './RubyMark';
-import { blockOf, docToVns, isCommandText, isCommentText, lineOf, vnsToDoc } from '../vnsDoc';
-import { onScriptDataChange, registerScriptView } from '../scriptLanguage';
-import { commandParts } from '../commandSyntax';
-import { blockText } from './VnsAssetChips';
+import { EditorView } from '@tiptap/pm/view';
+import { promptRuby } from './RubyMark';
+import { blockOf, docToVns, lineOf, vnsToDoc } from '../vnsDoc';
+import { registerScriptView } from '../editorViews';
 import { DEFAULT_FONT_FAMILY, getSettings, textPx, updateSettings, useSettings } from '../settings';
 import { ensureScriptFont } from '../fonts';
 import { useKeys, useLatest } from '../hooks';
@@ -23,260 +19,14 @@ import Icon from './Icon';
 import ScriptPreview from './ScriptPreview';
 import ChangeBar from './ChangeBar';
 import ContextMenu, { ContextMenuItem } from './ContextMenu';
-import { VnsDiagnostics, vnsProblems } from './VnsDiagnostics';
-import { VnsAssetChips } from './VnsAssetChips';
-import { VnsCompletion, VnsCompletionPopup, completionKey } from './VnsCompletion';
+import { notify } from './Dialog';
+import { vnsProblems } from './VnsDiagnostics';
+import { VnsCompletionPopup } from './VnsCompletion';
 import { VNS_EXTERNAL_META, VnsChangeMarks } from './VnsChangeMarks';
 import { createVnsPlayer, registerVnsPlayer } from './VnsPlayback';
 import { FindMatch, FindMode, VnsFind, VnsFindBar, VnsMoveLines } from './VnsFind';
-
-const HeadingAttrs = Extension.create({
-  name: 'vnsHeadingAttrs',
-  addGlobalAttributes: () => [
-    {
-      types: ['heading'],
-      attributes: {
-        indent: { default: '', rendered: false },
-        sep: { default: ' ', rendered: false },
-        // 被註解掉的標題：h1/h2/h3 加 data-comment，CSS 在前面畫出 //
-        comment: { default: false, parseHTML: (el) => el.hasAttribute('data-comment'), renderHTML: (a) => (a.comment ? { 'data-comment': '' } : {}) },
-      },
-    },
-  ],
-});
-// 註解：整行原文（縮排、// 都是文字），// 被刪掉就變回一般文字
-const VnsComment = Node.create({
-  name: 'vnsComment',
-  group: 'block',
-  content: 'text*',
-  marks: '',
-  priority: 1000,
-  parseHTML: () => [{ tag: 'p.vns-comment' }],
-  renderHTML: () => ['p', { class: 'vns-comment' }, 0],
-});
-const VnsCommand = Node.create({
-  name: 'vnsCommand',
-  group: 'block',
-  content: 'text*',
-  marks: '',
-  priority: 1000,
-  parseHTML: () => [{ tag: 'p.vns-command' }],
-  renderHTML: () => ['p', { class: 'vns-command' }, 0],
-});
-
-// 所選範圍裡的每一行（最上層的區塊）
-const selectedBlocks = (editor: Editor) => {
-  const { doc, selection } = editor.state;
-  const out: { node: import('@tiptap/pm/model').Node; pos: number }[] = [];
-  doc.nodesBetween(selection.from, selection.to, (node, pos, parent) => (parent === doc && out.push({ node, pos }), false));
-  return out;
-};
-
-type PMNode = import('@tiptap/pm/model').Node;
-const isCommented = (node: PMNode) => node.type.name === 'vnsComment' || (node.type.name === 'heading' && !!node.attrs.comment);
-// 去掉一個 //（和後面的一格空白），縮排留著
-const stripComment = (line: string) => line.replace(/^(\s*)\/\/ ?/, '$1');
-
-// 註解切換（Ctrl+/）：全部都已註解 → 取消註解；否則把還沒註解的行註解掉
-//   標題：只切換 comment（//= 標題）；其他行：縮排後面加「// 」，取消時去掉 // 和後面的一格空白
-export function toggleComment(editor: Editor) {
-  const blocks = selectedBlocks(editor);
-  const uncomment = blocks.every((b) => isCommented(b.node));
-  const { schema } = editor.state;
-  const tr = editor.state.tr;
-  for (const { node, pos } of blocks.reverse()) {
-    if (!uncomment && isCommented(node)) continue;
-    if (node.type.name === 'heading') {
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, comment: !uncomment });
-      continue;
-    }
-    const line = lineOf(node);
-    const next = uncomment
-      ? schema.nodeFromJSON(blockOf(stripComment(line)))
-      : schema.text(line.replace(/^(\s*)(.*)$/, (_, s: string, rest: string) => `${s}//${rest ? ' ' : ''}${rest}`));
-    if (uncomment) tr.replaceWith(pos, pos + node.nodeSize, next);
-    else tr.replaceWith(pos, pos + node.nodeSize, schema.nodes.vnsComment.create(null, next));
-  }
-  editor.view.dispatch(tr);
-}
-
-// 設成標題／一般文字之前：所選的註解行先去掉 //（「// 文字」「//= 標題」都變成乾淨的內容），游標留在同一行
-function uncommentBlocks(editor: Editor) {
-  const { schema } = editor.state;
-  const tr = editor.state.tr;
-  for (const { node, pos } of selectedBlocks(editor).reverse()) {
-    if (node.type.name === 'heading' && node.attrs.comment) tr.setNodeMarkup(pos, undefined, { ...node.attrs, comment: false });
-    if (node.type.name !== 'vnsComment') continue;
-    const json = blockOf(stripComment(node.textContent));
-    const next = schema.nodeFromJSON(json.type === 'heading' ? { type: 'paragraph', content: json.content } : json);
-    tr.setNodeMarkup(pos, next.type, next.attrs).replaceWith(pos + 1, pos + 1 + node.content.size, next.content);
-  }
-  if (tr.docChanged) editor.view.dispatch(tr);
-}
-
-const VnsBehavior = Extension.create({
-  name: 'vnsBehavior',
-  addKeyboardShortcuts() {
-    return {
-      'Mod-/': () => (toggleComment(this.editor), true),
-      // 標題看不到的 = 不能用鍵盤刪掉：標題開頭按退格只會刪掉上面的空行（空的標題才變回一般文字）
-      Backspace: () => {
-        const { state, view } = this.editor;
-        const { $from, empty } = state.selection;
-        if (!empty || $from.depth !== 1 || $from.parentOffset !== 0 || $from.parent.type.name !== 'heading') return false;
-        if ($from.parent.content.size === 0) return this.editor.commands.setNode('paragraph');
-        const i = $from.index(0);
-        const prev = i > 0 ? state.doc.child(i - 1) : null;
-        if (prev && prev.content.size === 0) view.dispatch(state.tr.delete($from.before() - prev.nodeSize, $from.before()));
-        return true;
-      },
-      // 標題上一行的行尾按 Delete：空行就刪掉，否則不併進標題
-      Delete: () => {
-        const { state, view } = this.editor;
-        const { $from, empty } = state.selection;
-        if (!empty || $from.depth !== 1 || $from.parentOffset !== $from.parent.content.size) return false;
-        const i = $from.index(0);
-        if (i + 1 >= state.doc.childCount || state.doc.child(i + 1).type.name !== 'heading') return false;
-        if ($from.parent.content.size === 0) {
-          const tr = state.tr.delete($from.before(), $from.after());
-          view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.before() + 1)));
-        }
-        return true;
-      },
-    };
-  },
-  addProseMirrorPlugins() {
-    return [
-      // 打字時依那一行開頭的寫法換區塊種類；輸入法選字中先不換（換了會重複輸入，例如 # 變 ##），選完再換
-      new Plugin({
-        appendTransaction(trs, _old, state) {
-          if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta('composition'))) return null;
-          return retype(state);
-        },
-        props: {
-          handleDOMEvents: {
-            compositionend: (view) => {
-              setTimeout(() => {
-                const tr = view.isDestroyed || view.composing ? null : retype(view.state);
-                // 換成指令行時順便打開自動補齊（不是指令行會自己關掉）
-                if (tr) view.dispatch(tr.setMeta(completionKey, { type: 'open' }));
-              }, 30);
-              return false;
-            },
-          },
-        },
-      }),
-      // 指令上色：@指令名稱、參數、#標籤、行尾的 // 註解
-      new Plugin({
-        key: new PluginKey('vnsCommandColors'),
-        state: {
-          init: (_, state) => commandDecorations(state.doc),
-          apply: (tr, old) => (tr.docChanged || tr.getMeta('vnsScriptData') ? commandDecorations(tr.doc) : old),
-        },
-        props: { decorations(state) { return this.getState(state); } },
-        view: (view) => {
-          const off = onScriptDataChange(() => {
-            if (view.isDestroyed) return;
-            view.dispatch((retypeAll(view.state) ?? view.state.tr).setMeta('vnsScriptData', true));
-          });
-          return { destroy: off };
-        },
-      }),
-    ];
-  },
-});
-
-// 依游標那一行開頭的寫法換區塊種類（沒有要換就回傳 null）
-function retype(state: EditorState) {
-  const $h = state.selection.$head;
-  if ($h.depth < 1) return null;
-  const block = $h.node(1);
-  const pos = $h.before(1);
-  // 只看第一段純文字（後面可能有標音）
-  const t = block.firstChild?.isText ? block.firstChild.text! : '';
-  const plain = block.childCount === 0 || block.content.content.every((n) => n.isText);
-  const { nodes } = state.schema;
-  const to = (type: typeof nodes.paragraph, attrs: Record<string, unknown> | null, strip: number) => {
-    const tr = state.tr.setNodeMarkup(pos, type, attrs);
-    return strip ? tr.delete(pos + 1, pos + 1 + strip) : tr;
-  };
-  // 「= 」「//= 」：標記去掉，變成標題（記住縮排和空白）
-  const heading = (re: RegExp, comment: boolean) => {
-    const h = re.exec(t);
-    return h && to(nodes.heading, { level: h[2].length, indent: h[1], sep: h[3], comment }, h[0].length);
-  };
-  if (block.type.name === 'paragraph') {
-    const h = heading(/^(\s*)(={1,3})(?!=)(\s+)/, false);
-    if (h) return h;
-    if (plain && isCommentText(t)) return to(nodes.vnsComment, null, 0);
-    if (plain && isCommandText(t)) return to(nodes.vnsCommand, null, 0);
-  }
-  if (block.type.name === 'vnsComment') return heading(/^(\s*)\/\/(={1,3})(?!=)(\s+)/, true) || (isCommentText(t) ? null : to(nodes.paragraph, null, 0));
-  if (block.type.name === 'vnsCommand' && !isCommandText(t)) return to(nodes.paragraph, null, 0);
-  return null;
-}
-
-// 指令（@…）：名稱＋參數；標籤（#…，自己一行或接在台詞後面）：淡色；指令行行尾的 // 註解
-function commandDecorations(doc: import('@tiptap/pm/model').Node) {
-  const decos: Decoration[] = [];
-  doc.forEach((node, offset) => {
-    const command = node.type.name === 'vnsCommand';
-    if (!command && node.type.name !== 'paragraph') return;
-    const t = blockText(node);
-    const at = offset + 1;
-    const comment = t.indexOf('//');
-    const code = comment < 0 ? t : t.slice(0, comment);
-    for (const p of commandParts(code)) {
-      const nameEnd = p.start + /^\S*/.exec(code.slice(p.start))![0].length;
-      const end = p.start + code.slice(p.start, p.end).trimEnd().length;
-      decos.push(Decoration.inline(at + p.start, at + nameEnd, { class: p.tag ? 'vns-tag-name' : 'vns-cmd-name' }));
-      if (end > nameEnd) decos.push(Decoration.inline(at + nameEnd, at + end, { class: p.tag ? 'vns-tag-arg' : 'vns-cmd-arg' }));
-    }
-    if (command && comment >= 0) decos.push(Decoration.inline(at + comment, at + t.length, { class: 'vns-cmd-comment' }));
-  });
-  return DecorationSet.create(doc, decos);
-}
-
-// 指令的開頭符號變了（指令卡改了）：已經開著的劇本重新判斷哪幾行是指令（只動純文字的區塊）
-function retypeAll(state: EditorState) {
-  const { nodes } = state.schema;
-  const tr = state.tr;
-  state.doc.forEach((node, pos) => {
-    const name = node.type.name;
-    if (name !== 'paragraph' && name !== 'vnsCommand') return;
-    if (!node.content.content.every((n) => n.isText)) return;
-    const want = isCommandText(node.textContent) ? nodes.vnsCommand : nodes.paragraph;
-    if (want !== node.type) tr.setNodeMarkup(pos, want);
-  });
-  return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
-}
-
-export const vnsExtensions = [
-  StarterKit.configure({
-    heading: { levels: [1, 2, 3] },
-    bold: false,
-    italic: false,
-    strike: false,
-    code: false,
-    codeBlock: false,
-    blockquote: false,
-    bulletList: false,
-    orderedList: false,
-    listItem: false,
-    horizontalRule: false,
-    hardBreak: false,
-  }),
-  HeadingAttrs,
-  VnsComment,
-  VnsCommand,
-  RubyNode,
-  VnsBehavior,
-  VnsDiagnostics,
-  VnsCompletion,
-  VnsAssetChips,
-];
-// 內建的 Markdown 輸入規則（「# 」變標題等）會跟 .vns 的 # 指令衝突，只留標音的
-export const vnsInputRules = ['ruby'];
+import { toggleComment, uncommentBlocks, vnsExtensions, vnsInputRules } from './vnsExtensions';
+export * from './vnsExtensions'; // 搬出去的部分，舊的引用照樣能用
 
 // 貼上的文字一行一個區塊（{本文|讀音} 也會變成標音）；第一行、最後一行接進游標所在的那一行
 const parseSlice = (editor: Editor, text: string) => {
@@ -286,16 +36,26 @@ const parseSlice = (editor: Editor, text: string) => {
 
 // 沒選取時 Ctrl+X：剪下整行（原文＋換行）；剪下的字記在這裡，貼上時是同一段就整行插在游標那一行前面
 let lineClip: string | null = null;
-function cutLine(view: EditorView) {
+// 剪貼簿寫好了才刪那一行；寫不進去就不刪，免得那一行不見
+async function cutLine(view: EditorView) {
+  const node = view.state.doc.child(view.state.selection.$from.index(0));
+  const text = `${lineOf(node)}\n`;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    void notify('剪貼簿暫時不能用，這一行沒有剪下。');
+    return;
+  }
+  if (view.isDestroyed) return;
+  // 等剪貼簿的期間文件可能改過：那一行還在才刪
   const { state } = view;
-  const { doc, selection } = state;
-  const index = selection.$from.index(0);
-  const node = doc.child(index);
+  const { doc } = state;
+  let index = -1;
+  doc.forEach((n, _o, i) => n === node && (index = i));
+  if (index < 0) return;
   let start = 0;
   for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
-  const text = `${lineOf(node)}\n`;
   lineClip = text;
-  void navigator.clipboard.writeText(text).catch(() => undefined);
   if (doc.childCount === 1) {
     view.dispatch(state.tr.replaceWith(0, doc.content.size, state.schema.nodes.paragraph.create()).scrollIntoView());
     return;
@@ -408,7 +168,7 @@ export default function VnsEditor(props: {
       handleKeyDown: (view, e) => {
         if (e.key.toLowerCase() !== 'x' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !view.state.selection.empty) return false;
         e.preventDefault();
-        cutLine(view);
+        void cutLine(view);
         return true;
       },
       clipboardTextSerializer: (slice) => {
@@ -527,8 +287,8 @@ export default function VnsEditor(props: {
     <div className="script-editor vns-editor">
       <div className="script-editor-main">
         <div className="vns-toolbar" onMouseDown={(e) => e.preventDefault()}>
-          <button type="button" title="從第一行開始預覽（要從某一行開始：滑鼠移到行號左邊點小箭頭，或按 F5 從游標那一行）" onClick={() => openPreview(0)}><Icon icon="play" /> 預覽</button>
-          <button type="button" className={`vns-problems-btn ${problems.length ? 'has' : 'none'}`} title={problemTip} onClick={() => jumpProblem(1)}>
+          <button type="button" data-tip="從第一行開始預覽（要從某一行開始：滑鼠移到行號左邊點小箭頭，或按 F5 從游標那一行）" onClick={() => openPreview(0)}><Icon icon="play" /> 預覽</button>
+          <button type="button" className={`vns-problems-btn ${problems.length ? 'has' : 'none'}`} data-tip={problemTip} onClick={() => jumpProblem(1)}>
             <Icon icon={problems.length ? 'warning' : 'check'} /> {problems.length ? `${problems.length} 個問題` : '沒有問題'}
           </button>
         </div>
@@ -554,7 +314,7 @@ export default function VnsEditor(props: {
                   type="button"
                   className="vns-line-play"
                   style={{ top: hoverLine.top, height: hoverLine.height }}
-                  title={`從第 ${hoverLine.index + 1} 行開始預覽`}
+                  data-tip={`從第 ${hoverLine.index + 1} 行開始預覽`}
                   onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())}
                   onClick={() => openPreview(hoverLine.index)}
                 >

@@ -1,5 +1,7 @@
 // 資料的「形狀」定義在這裡：之後存讀檔也照這個格式
 
+import { folderBase } from './paths';
+
 export type SectionId = string;
 export type CardSectionId = string;
 
@@ -66,12 +68,16 @@ export type ItemOrder = Partial<Record<SectionId, Record<string, string[]>>>;
 // 「本場」手動固定的卡：劇本路徑（相對於「劇本/」）→ 卡片名稱
 export type Scenes = Record<string, string[]>;
 
-export const folderOrderKey = (folderPath: string) => folderPath.slice(folderPath.lastIndexOf('/') + 1) + '/';
+export const folderOrderKey = (folderPath: string) => folderBase(folderPath) + '/';
+
+// 中文名稱排序（照注音／筆畫，跟檔案總管一樣）；Numeric：數字照大小（第2話 在 第10話 前面）
+export const compareZh = new Intl.Collator('zh-Hant').compare;
+export const compareZhNumeric = new Intl.Collator('zh-Hant', { numeric: true }).compare;
 
 export type TreeEntry<T> = { kind: 'folder'; folder: string } | { kind: 'item'; item: T };
 
 export function orderEntries<T>(subFolders: string[], items: T[], nameOf: (item: T) => string, list: string[] | undefined): TreeEntry<T>[] {
-  const byName = (a: string, b: string) => a.localeCompare(b, 'zh-Hant');
+  const byName = compareZh;
   const entries: { entry: TreeEntry<T>; key: string; isFolder: boolean }[] = [
     ...subFolders.map((folder) => ({ entry: { kind: 'folder' as const, folder }, key: folderOrderKey(folder), isFolder: true })),
     ...items.map((item) => ({ entry: { kind: 'item' as const, item }, key: nameOf(item), isFolder: false })),

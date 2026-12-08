@@ -31,7 +31,7 @@ export default function BottomPanel({ tab, onTab, problemCount, height, onResize
     </button>
   );
   return (
-    <div className="problems" style={{ height }}>
+    <div className="bottom-panel" style={{ height }}>
       <div className="problems-resize" onMouseDown={startResize} />
       <div className="problems-header">
         {tabButton('problems', '問題', '問題 (Ctrl+Shift+M)', problemCount)}

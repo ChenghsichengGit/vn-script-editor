@@ -37,9 +37,6 @@
   --hint-bg: rgba(255, 255, 255, 0.08);
   --hint-more-fg: #808080;
   --hint-more-bg: rgba(255, 255, 255, 0.05);
-  --h1-line: rgba(226, 192, 141, 0.12); /* 劇本標題那一行的底色 */
-  --h2-line: rgba(127, 180, 224, 0.09);
-  --h3-line: rgba(255, 255, 255, 0.04);
   --icon-script: #75beff; /* 側邊欄、分頁的檔案／區塊圖示 */
   --icon-markdown: #519aba;
   --icon-characters: #89d185;
@@ -90,9 +87,6 @@
   --hint-bg: rgba(0, 0, 0, 0.06);
   --hint-more-fg: #8a8a8a;
   --hint-more-bg: rgba(0, 0, 0, 0.04);
-  --h1-line: rgba(154, 103, 0, 0.1);
-  --h2-line: rgba(4, 81, 165, 0.07);
-  --h3-line: rgba(0, 0, 0, 0.04);
   --icon-script: #0066bf;
   --icon-markdown: #2f6f9f;
   --icon-characters: #388a34;
@@ -143,9 +137,6 @@
   --hint-bg: rgba(255, 255, 255, 0.15);
   --hint-more-fg: #d0d0d0;
   --hint-more-bg: rgba(255, 255, 255, 0.1);
-  --h1-line: rgba(255, 215, 0, 0.18);
-  --h2-line: rgba(156, 220, 254, 0.14);
-  --h3-line: rgba(255, 255, 255, 0.1);
   --pal-red: #ff8c8c;
   --pal-orange: #ffb86c;
   --pal-yellow: #ffd700;
@@ -291,7 +282,6 @@ body.dragging, body.dragging * { user-select: none; }
   padding: 0;
 }
 .icon-btn:hover { background: var(--border); color: var(--text); }
-.icon-btn.wide { width: auto; padding: 0 3px; font-size: 12px; }
 .text-btn { border: none; background: none; color: var(--text-dim); cursor: pointer; font-size: 12px; padding: 2px 0; text-align: left; }
 .text-btn:hover { color: var(--text); }
 .card-header { padding-left: 4px; }
@@ -313,7 +303,6 @@ body.dragging, body.dragging * { user-select: none; }
 .card-detail { margin-top: 6px; padding: 2px 8px; border-left: 2px solid var(--border); }
 .card-detail-fold { margin-top: 2px; }
 .card-detail-fold .card-detail { margin: 2px 0 4px 4px; }
-.empty-detail { color: var(--text-dim); font-style: italic; }
 .tiptap { outline: none; line-height: 1.7; word-break: break-word; }
 .tiptap h1, .tiptap h2, .tiptap h3 { font-weight: 600; line-height: 1.35; }
 .tiptap p { margin: 0.4em 0; }
@@ -377,7 +366,11 @@ body.dragging, body.dragging * { user-select: none; }
 .splitter:hover::after, .splitter:active::after { opacity: 1; }
 .editor-area { flex: 1 1 0; min-width: 240px; display: flex; flex-direction: column; position: relative; }
 .dock-host { flex: 1; min-height: 0; min-width: 0; position: relative; isolation: isolate; }
-.empty { flex: 1; display: grid; place-items: center; color: var(--text-dim); }
+.editor-empty { flex: 1; display: grid; place-items: center; color: var(--text-dim); }
+.editor-watermark { text-align: center; line-height: 1.8; }
+.editor-watermark dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 14px auto 0; width: max-content; font-size: 12px; }
+.editor-watermark dt { text-align: right; opacity: 0.85; }
+.editor-watermark dd { margin: 0; text-align: left; }
 .dockview-theme-dark.dockview-theme-vn {
   --dv-group-view-background-color: var(--bg-editor);
   --dv-tabs-and-actions-container-background-color: var(--bg-sidebar);
@@ -430,6 +423,10 @@ body.dragging, body.dragging * { user-select: none; }
 .dockview-theme-vn .dv-watermark { background: var(--bg-editor); }
 .card-editor { flex: 1; min-height: 0; height: 100%; display: flex; }
 .card-editor { overflow-y: auto; align-items: flex-start; } /* 整頁一起捲，滾動條在目錄右邊 */
+/* 分頁窄的時候目錄讓出位置給欄位：太窄就收起來；還沒有標題（只有提示字）早一點收 */
+.card-editor { container-type: inline-size; }
+@container (max-width: 700px) { .card-editor > .outline { display: none; } }
+@container (max-width: 1000px) { .card-editor > .outline:has(.outline-empty) { display: none; } }
 .card-editor-scroll { flex: 1; min-width: 0; overflow-x: clip; } /* clip：不變成捲動區，工具列的 sticky 才會照樣黏在上面 */
 .card-editor-inner { max-width: 820px; padding: 20px 32px 80px; display: flex; flex-direction: column; gap: 10px; font-size: var(--card-field-size, 13px); }
 .card-editor input, .card-editor textarea, .asset-dialog input, .asset-dialog textarea, .card-editor .chip-line {
@@ -496,7 +493,7 @@ body.dragging, body.dragging * { user-select: none; }
 .card-editor .card-editor-name { font-size: 1.7em; font-weight: 600; background: none; padding-left: 0; }
 .card-editor-fields { display: flex; flex-direction: column; gap: 6px; }
 .card-editor-fields > .card-editor-add { margin-top: 12px; }
-.card-editor-row { display: grid; grid-template-columns: 14px 140px 1fr auto 24px; gap: 8px; align-items: start; }
+.card-editor-row { display: grid; grid-template-columns: 14px 140px 1fr 24px; gap: 8px; align-items: start; }
 .field-value-wrap { display: contents; } /* 只用來接「游標離開欄位」，不影響排版 */
 /* 指令卡參數欄位下方的小字（放在欄位那一欄的第二列） */
 .field-ref-note { grid-column: 3; grid-row: 2; margin-top: -4px; font-size: 12px; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
@@ -506,20 +503,16 @@ body.dragging, body.dragging * { user-select: none; }
 .card-editor-row:hover .field-grip, .card-editor-row.dragging .field-grip { opacity: 1; }
 .card-editor-row.dragging { background: var(--bg-selected); outline: 1px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 body.dragging:has(.card-editor-row.dragging), body.dragging:has(.card-editor-row.dragging) * { cursor: grabbing; }
-.fold-toggle {
-  height: 30px;
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--text-dim);
-  border-radius: 3px;
-  font-size: 12px;
-  padding: 0 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.fold-toggle.on { color: var(--accent); border-color: var(--accent); }
 .card-editor-row .icon-btn { margin-top: 4px; }
-.card-editor-btns { display: flex; gap: 6px; }
+/* 每列的「⋯」：平常淡淡的，滑鼠移到這列或用鍵盤停在上面時清楚 */
+.card-editor-row .usage-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+.usage-source-btn { padding: 0 6px; font: inherit; font-family: 'Cascadia Code', 'Microsoft JhengHei UI', monospace; color: var(--cmd-arg); background: var(--bg-hover); border: 1px dashed var(--border); border-radius: 3px; cursor: pointer; }
+.usage-source-btn:hover { border-style: solid; border-color: var(--accent); }
+.field-more { color: var(--text-dim); opacity: 0.55; }
+.card-editor-row:hover .field-more, .card-editor-row .field-more:focus-visible { opacity: 1; }
+/* 側邊欄裡收合的欄位：名稱旁的小記號 */
+.codicon.field-folded { color: var(--text-dim); font-size: 12px; margin-left: 4px; }
+.field-key-cell .field-folded { position: absolute; right: 22px; top: 8px; }
 .card-editor-label { margin-top: 12px; color: var(--text-dim); font-size: 12px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
 .rich-toolbar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0; background: var(--bg-editor); }
 .rich-toolbar button { white-space: nowrap; }
@@ -574,6 +567,8 @@ ruby.ruby:hover { background: var(--bg-hover); }
 .vns-doc .vns-command { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.92em; color: var(--text-dim); }
 .vns-doc .vns-cmd-name { color: var(--pal-purple, #c586c0); font-weight: 700; }
 .vns-doc .vns-cmd-arg { color: var(--pal-blue, #9cdcfe); }
+.vns-doc .vns-opt-key { color: var(--text-dim); } /* 選項的名稱（角色:紗季 的「角色:」）淡一點 */
+.vns-doc .vns-arg-text { color: var(--text); } /* 自由文字的值（show:???）：跟固定字、數字的淡藍分開 */
 /* # 標籤（跟著台詞出去）：比指令淡 */
 .vns-doc .vns-tag-name { color: var(--text-dim); font-weight: 700; }
 .vns-doc .vns-tag-arg { color: var(--text-dim); }
@@ -591,13 +586,6 @@ ruby.ruby:hover { background: var(--bg-hover); }
 .bubble-toolbar button:hover { background: var(--bg-hover); }
 .bubble-toolbar button.on { color: var(--accent); }
 .script-editor-main { position: relative; }
-.script-bubble { position: absolute; z-index: 20; }
-.monaco-editor .vns-hide { font-size: 0; letter-spacing: 0; }
-.monaco-editor .vns-title1 { font-size: 1.4em; }
-.monaco-editor .vns-title2 { font-size: 1.2em; }
-.monaco-editor .vns-title3 { font-size: 1.05em; }
-.monaco-editor .vns-title-commented { opacity: 0.5; }
-.monaco-editor .vns-ruby-syntax { opacity: 0.45; }
 .monaco-editor .vns-ruby-rt {
   display: inline-block;
   width: 0;
@@ -610,7 +598,7 @@ ruby.ruby:hover { background: var(--bg-hover); }
   white-space: nowrap;
   opacity: 0.9;
 }
-.ruby-prompt { position: fixed; z-index: 1100; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+.ruby-prompt { position: fixed; z-index: 1320; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
 .ruby-prompt-base { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 12px; }
 .ruby-prompt input { width: 140px; font: inherit; color: var(--text); background: var(--bg-editor); border: 1px solid var(--accent); border-radius: 3px; padding: 3px 6px; outline: none; }
 .ruby-prompt-btn { border: none; background: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 3px 4px; }
@@ -643,6 +631,9 @@ ruby.ruby:hover { background: var(--bg-hover); }
 .outline-empty { color: var(--text-dim); font-size: 12px; padding: 6px 10px; }
 .status-bar { background: var(--accent); color: var(--on-accent); display: flex; align-items: center; padding: 0 10px; font-size: 12px; }
 .status-right { margin-left: auto; }
+.status-save { font: inherit; color: inherit; background: none; border: none; padding: 0 4px; margin: 0 -4px; border-radius: 3px; cursor: pointer; }
+.status-save:hover { background: rgba(255, 255, 255, 0.12); }
+.status-save.error { font-weight: 600; text-decoration: underline; }
 .welcome { height: 100%; display: grid; place-items: center; background: var(--bg-editor); }
 .welcome-panel { width: min(520px, calc(100% - 32px)); }
 .welcome h1 { font-size: 28px; font-weight: 300; margin: 0; color: var(--text-strong); }
@@ -690,63 +681,17 @@ ruby.ruby:hover { background: var(--bg-hover); }
 .cmd-format .cmd-name { color: var(--cmd-name); font-weight: 600; }
 .cmd-format .cmd-arg { color: var(--cmd-arg); }
 .card-editor input.cmd-name, .card-editor .chip-line.cmd-name { color: var(--cmd-name); }
-.monaco-editor .vns-hint::before {
-  color: var(--hint-fg);
-  background: var(--hint-bg);
-  border-radius: 3px;
-  padding: 0 4px;
-  margin-left: 6px;
-  font-size: 0.9em;
-  white-space: pre;
-}
-.monaco-editor .vns-hint::after {
-  color: var(--hint-more-fg);
-  background: var(--hint-more-bg);
-  border-radius: 3px;
-  padding: 0 3px;
-  margin-left: 4px;
-  font-size: 0.75em;
-}
 .monaco-editor .vns-hint-before-comment { margin-right: 6px; }
-/* 資源參數後面的備註名稱（Monaco） */
 .monaco-editor .suggest-widget .readMore { display: none !important; }
 /* 補全清單：資源名稱旁邊的寫入名稱用小一點的字 */
 .monaco-editor .suggest-widget .monaco-list-row .label-detail { font-size: 0.85em; opacity: 0.75; }
-/* 一般劇本編輯器的資源標籤：原文藏起來，改顯示「立繪_桃花_一般」（淺藍底）；游標碰到時變回原文 */
-.monaco-editor .vns-asset-hidden { font-size: 0; letter-spacing: 0; }
-.monaco-editor .vns-asset-label { background: var(--asset-chip-bg); color: var(--pal-blue, #9cdcfe); border-radius: 3px; padding: 0 4px; cursor: pointer; }
-.monaco-editor .vns-asset-raw-open { background: var(--asset-chip-bg); border-radius: 3px; text-decoration: underline dotted; text-underline-offset: 3px; }
-.monaco-editor .vns-asset-label.selected { box-shadow: 0 0 0 2px var(--accent); }
 .usage-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .usage-row { display: flex; gap: 4px; align-items: center; }
 .usage-row .usage-input { flex: 1; min-width: 0; color: var(--cmd-arg); }
 .usage-list .text-btn { align-self: flex-start; }
 .tree-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tree-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-.close-backdrop { position: fixed; inset: 0; z-index: 1300; background: var(--overlay); display: grid; place-items: center; }
-.close-panel {
-  min-width: 360px;
-  padding: 20px 22px 16px;
-  background: var(--bg-sidebar);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 16px var(--shadow);
-}
-.close-message { font-size: 14px; margin-bottom: 18px; }
-.close-error { color: var(--error); font-size: 12px; margin: -8px 0 14px; }
-.close-buttons { display: flex; justify-content: flex-end; gap: 8px; }
-.close-btn {
-  font: inherit;
-  color: var(--text);
-  background: var(--bg-tab);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 5px 16px;
-  cursor: pointer;
-}
-.close-btn:hover:not(:disabled) { background: var(--bg-hover); }
-.close-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.close-btn:disabled { opacity: 0.6; cursor: default; }
+.dlg-error { color: var(--error); font-size: 12px; margin: -8px 0 4px; }
 .activity-bar .codicon { font-size: 24px; }
 .tree-row .codicon.chevron { font-size: 16px; }
 .tree-row .codicon.tree-icon { font-size: 15px; }
@@ -757,16 +702,14 @@ ruby.ruby:hover { background: var(--bg-hover); }
 .field-icon-slot { margin-right: 3px; }
 .codicon.field-special { font-size: 12px; }
 .codicon.fold-chevron { font-size: 12px; vertical-align: -1px; }
-.fold-toggle .codicon { font-size: 12px; vertical-align: -2px; }
 .icon-btn .codicon { font-size: 16px; }
 .welcome button .codicon, .drag-ghost .codicon { vertical-align: -3px; margin-right: 4px; }
 .status-problems { font: inherit; color: inherit; background: none; border: none; padding: 0 8px 0 0; margin-right: 8px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
 .status-problems:hover { background: rgba(255, 255, 255, 0.12); }
 .status-problems .codicon { font-size: 14px; }
-.problems { position: relative; flex-shrink: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--bg-editor); }
+.bottom-panel { position: relative; flex-shrink: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--bg-editor); }
 .problems-resize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 1; }
 .problems-header { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; height: 32px; flex-shrink: 0; font-size: 11px; letter-spacing: 0.5px; }
-.problems-title { border-bottom: 1px solid var(--text); padding: 6px 0 5px; }
 .panel-tab { font: inherit; letter-spacing: inherit; color: var(--text-dim); background: none; border: none; border-bottom: 1px solid transparent; padding: 6px 2px 5px; margin-right: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .panel-tab:hover { color: var(--text); }
 .panel-tab.active { color: var(--text-strong); border-bottom-color: var(--text); }
@@ -809,9 +752,6 @@ del.search-match { text-decoration: line-through; background: rgba(255, 0, 0, 0.
 .script-editor { display: flex; height: 100%; min-width: 0; }
 .script-editor-main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; }
 .script-editor-main > section { flex: 1; min-height: 0; height: auto !important; }
-.monaco-editor .vns-h1-line { background: var(--h1-line); }
-.monaco-editor .vns-h2-line { background: var(--h2-line); }
-.monaco-editor .vns-h3-line { background: var(--h3-line); }
 .monaco-editor .vns-ai-delete { background: rgba(244, 71, 71, 0.35); }
 .monaco-editor .vns-ai-changed { background: rgba(80, 160, 255, 0.22); transition: background 1.2s; }
 .monaco-editor .vns-ai-changed.vns-ai-fade { background: transparent; }
@@ -819,7 +759,6 @@ del.search-match { text-decoration: line-through; background: rgba(255, 0, 0, 0.
 .card-editor-row.ai-flash { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
 .card-editor.ai-flash-name .card-editor-name { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
 .card-editor.ai-flash-detail .rich-content { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
-.update-panel { width: 420px; }
 .update-notes { white-space: pre-wrap; color: var(--text-dim); font-size: 12px; margin: -8px 0 14px; max-height: 200px; overflow-y: auto; }
 .update-progress { position: relative; height: 20px; margin: -4px 0 14px; background: var(--bg-tab); border-radius: 3px; overflow: hidden; font-size: 12px; }
 .update-bar { position: absolute; inset: 0 auto 0 0; background: var(--accent); transition: width 0.2s; }
@@ -841,8 +780,6 @@ del.search-match { text-decoration: line-through; background: rgba(255, 0, 0, 0.
   pointer-events: none;
   white-space: pre-line;
 }
-.help-panel { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
-.help-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
 .help-table { border-collapse: collapse; font-size: 13px; overflow-y: auto; display: block; margin-bottom: 14px; }
 /* 快捷鍵：一組一組，標題點了收起／展開；每組的按鍵欄一樣寬才對得齊 */
 .help-groups { overflow-y: auto; margin-bottom: 14px; }
@@ -928,7 +865,7 @@ body.image-resizing, body.image-resizing * { cursor: nwse-resize !important; use
 .change-bar-dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(230, 190, 60); }
 .change-bar-btn { margin-left: auto; font: inherit; color: var(--accent); background: none; border: none; cursor: pointer; padding: 2px 4px; }
 .change-bar-btn:hover { text-decoration: underline; }
-.image-viewer { position: fixed; inset: 0; z-index: 1001; background: rgba(0, 0, 0, 0.55); overflow: hidden; cursor: zoom-out; }
+.image-viewer { position: fixed; inset: 0; z-index: 1310; background: rgba(0, 0, 0, 0.55); overflow: hidden; cursor: zoom-out; }
 .image-viewer-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; cursor: grab; user-select: none; box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); }
 body.image-viewer-dragging, body.image-viewer-dragging .image-viewer-img { cursor: grabbing; }
 .image-viewer-info { position: absolute; right: 16px; bottom: 12px; padding: 3px 8px; border-radius: 3px; font-size: 12px; color: #ddd; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
@@ -1044,8 +981,10 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .card-mem-icon .codicon { font-size: 12px; }
 .card-mem-target { flex: none; }
 .card-mem-text { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.memory-viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 32px; }
-.memory-viewer-box { width: min(980px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; background: var(--bg-editor); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); }
+.dlg-panel.memory-viewer { background: var(--bg-editor); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); } /* 放大檢視：外殼是共用的 <Dialog>，標題列和內容自己畫 */
+.memory-viewer .dlg-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.memory-viewer-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dlg-panel.asset-dialog { background: var(--bg-editor); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); }
 .memory-viewer-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
 .memory-viewer-title { font-weight: 600; }
 .memory-viewer-spacer { flex: 1; }
@@ -1125,15 +1064,18 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 /* 劇本指令自動補齊（VnsCompletion.tsx） */
 .vns-complete {
   position: fixed;
-  z-index: 1100;
+  z-index: 1330;
   display: flex;
+  flex-wrap: wrap; /* 視窗窄放不下：說明排到清單下面 */
+  width: max-content; /* 寬度只看內容和視窗，不看放在哪裡（不然位置、大小會互相影響一直重算） */
+  max-width: calc(100vw - 8px);
   align-items: flex-start;
   gap: 4px;
   font-size: 13px;
   color: var(--text);
   pointer-events: none;
 }
-.vns-complete-list, .vns-complete-doc {
+.vns-complete-main, .vns-complete-doc {
   pointer-events: auto;
   background: var(--bg-sidebar);
   border: 1px solid var(--border);
@@ -1141,9 +1083,24 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
   box-shadow: 0 2px 8px var(--shadow);
 }
 .vns-complete-list { min-width: 180px; max-width: 420px; max-height: 240px; overflow-y: auto; padding: 2px 0; }
-.vns-complete-item { display: flex; align-items: baseline; gap: 12px; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+.vns-complete-main { overflow: hidden; }
+.vns-doc .vns-hint-off .vns-hint-chip { visibility: hidden; position: absolute; } /* 不能用 display: none：游標在行尾時編輯器會量到它的位置 */
+.vns-complete-hit { font-weight: 700; color: var(--accent); }
+/* 參數提示：這一行的用法，正在填的那一個加粗 */
+.vns-complete-sig { padding: 4px 10px; max-width: 520px; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.5; }
+.vns-complete-sig:only-child { border-bottom: 0; }
+.vns-sig-line { display: flex; flex-wrap: wrap; column-gap: 6px; font-family: 'Cascadia Code', 'Microsoft JhengHei UI', monospace; color: var(--text-dim); }
+.vns-sig-name { color: var(--cmd-name); }
+.vns-sig-on { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.vns-sig-more { color: var(--text-dim); font-family: inherit; }
+.vns-sig-note { color: var(--text); white-space: pre-wrap; }
+.vns-sig-empty { color: var(--pal-yellow, #cca700); font-size: 12px; } /* 清單是空的：說原因 */
+.vns-complete-keys { padding: 2px 10px 3px; border-top: 1px solid var(--border); color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+.vns-complete-item { display: flex; align-items: center; gap: 12px; height: 22px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
 .vns-complete-item.on { background: var(--list-active); }
-.vns-complete-label { flex-shrink: 0; }
+.vns-complete-label { flex-shrink: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.vns-complete-thumb { flex: none; width: 18px; height: 18px; margin-right: -6px; object-fit: contain; border-radius: 2px; background: rgba(128, 128, 128, 0.15); }
+.vns-complete-preview { display: block; max-width: 100%; max-height: 150px; margin: 2px auto 6px; object-fit: contain; border-radius: 3px; }
 .vns-complete-label.command { color: var(--cmd-name); }
 .vns-complete-label.value { color: var(--cmd-arg); }
 .vns-complete-label.mark, .vns-complete-label.category { color: var(--text); }
@@ -1152,8 +1109,8 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .vns-color-swatch { flex: none; display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.5); }
 .vns-color-swatch[style*='transparent'] { background-image: repeating-conic-gradient(#999 0 25%, #fff 0 50%) !important; background-size: 6px 6px; }
 .vns-complete-item .vns-color-swatch { margin-right: -2px; }
-.vns-complete-sub { flex: none; margin-left: 6px; color: var(--text-dim); font-size: 11px; }
-.vns-complete-detail { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); font-size: 12px; }
+.vns-complete-sub { flex: none; margin-left: -6px; color: var(--text-dim); font-size: 11px; }
+.vns-complete-detail { margin-left: auto; padding-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); font-size: 12px; }
 .vns-complete-doc { width: 280px; max-height: 240px; overflow-y: auto; padding: 6px 10px; white-space: pre-wrap; color: var(--text-dim); font-size: 12px; line-height: 1.5; }
 .memory-viewer-title { display: inline-flex; align-items: center; gap: 6px; }
 .card-view { display: flex; flex-direction: column; gap: 16px; }
@@ -1184,6 +1141,8 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 /* 本場 */
 .scene-script { font-weight: 400; letter-spacing: 0; color: var(--text-dim); }
 .scene-note { color: var(--text-dim); font-size: 12px; padding: 6px 12px; line-height: 1.6; }
+.section-empty button.link { display: block; background: none; border: none; padding: 0; margin-top: 4px; color: var(--link); cursor: pointer; font-size: 12px; }
+.section-empty button.link:hover { text-decoration: underline; }
 .scene-group { display: flex; align-items: center; gap: 4px; padding: 6px 10px 2px; font-size: 11px; color: var(--text-dim); }
 .scene-group .codicon { font-size: 12px; }
 
@@ -1194,7 +1153,6 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .asset-warn { margin-left: 4px; font-size: 12px; color: var(--pal-yellow); }
 .asset-section .scene-note button.link { background: none; border: none; padding: 0; margin-top: 4px; color: var(--link); cursor: pointer; }
 .asset-section .scene-note button.link:hover { text-decoration: underline; }
-.asset-import { width: min(640px, 92vw); }
 .asset-import-list { max-height: 50vh; overflow-y: auto; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
 .asset-import-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .asset-import-thumb { width: 32px; height: 32px; flex-shrink: 0; object-fit: contain; border-radius: 3px; background: var(--bg-hover); display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
@@ -1205,7 +1163,6 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .asset-import-row.bad .asset-import-input { outline: 1px solid var(--pal-yellow); }
 .asset-note { margin-left: 6px; color: var(--text-dim); font-size: 0.92em; }
 /* 資源的編輯視窗 */
-.asset-dialog .memory-viewer-box { width: min(640px, 100%); height: auto; max-height: 100%; }
 .asset-dialog-body { display: flex; flex-direction: column; gap: 14px; }
 .asset-editor-drop > .asset-editor-preview { width: 100%; }
 .asset-editor-cmd { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--text-dim); font-size: 12px; }
@@ -1262,12 +1219,10 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .ap-pathbar span { overflow: hidden; text-overflow: ellipsis; }
 .ap-pathbar .codicon { font-size: 12px; flex-shrink: 0; }
 .ap-count { flex-shrink: 0; }
-.ap-dim { opacity: 0.7; }
 /* 還沒有檔案的資源 */
 .asset-missing-icon { flex-shrink: 0; width: 18px; height: 18px; margin-right: 4px; display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--text-dim); border-radius: 2px; color: var(--text-dim); font-size: 12px; }
 .asset-row.missing .tree-label { color: var(--text-dim); font-style: italic; }
 /* 資源的放大檢視：整棵樹一次看完 */
-.asset-viewer .memory-viewer-box { width: min(1200px, 100%); height: min(860px, 100%); }
 .asset-viewer-filter { width: 16em; }
 .asset-viewer-group { margin-bottom: 18px; }
 .asset-viewer-path { display: flex; width: 100%; align-items: center; gap: 4px; padding: 4px 4px 6px 0; margin-bottom: 8px; border: none; border-bottom: 1px solid var(--border); background: none; color: var(--text-dim); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
@@ -1290,10 +1245,15 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 /* 劇本裡的資源參數：有備註名稱時顯示成標籤，原文藏起來；游標在旁邊時顯示原文 */
 .vns-doc .vns-asset-raw { display: none; }
 .vns-doc .vns-asset-chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 3px; background: var(--asset-chip-bg); color: var(--pal-blue, #9cdcfe); cursor: text; user-select: none; vertical-align: baseline; }
-.vns-doc .vns-asset-chip img { height: 1.2em; width: auto; max-width: 2.4em; object-fit: contain; border-radius: 2px; }
+.vns-doc .vns-asset-chip img { height: 1.1em; width: auto; max-width: 2.2em; object-fit: contain; border-radius: 2px; }
+.vns-doc .vns-chip-label { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 長名稱省略，完整名稱在滑鼠提示 */
 .vns-doc .vns-asset-open { text-decoration: underline dotted; text-underline-offset: 3px; background: var(--asset-chip-bg); border-radius: 3px; }
 .vns-doc .vns-asset-chip { cursor: pointer; }
 .vns-doc .vns-asset-chip.selected { box-shadow: 0 0 0 2px var(--accent); }
+/* 方塊裡的 ▾：位置先留好（出現時不會推擠文字、也不會蓋到下一個字），滑鼠移過或選取時才看得到 */
+.vns-doc .vns-chip-drop { width: 10px; margin-right: -4px; font-size: 11px; line-height: 1; text-align: center; color: inherit; border-radius: 2px; opacity: 0; pointer-events: none; }
+.vns-doc .vns-asset-chip:hover .vns-chip-drop, .vns-doc .vns-asset-chip.selected .vns-chip-drop { opacity: 0.8; pointer-events: auto; }
+.vns-doc .vns-chip-drop:hover { opacity: 1; background: var(--list-active); }
 /* 設定卡的方塊（指令參數、\名稱\）：區塊圖示的顏色，沒設顏色 = 灰 */
 .vns-card-chip { --chip: var(--pal-gray); }
 .vns-card-chip.vns-chip-red { --chip: var(--pal-red); }
@@ -1303,12 +1263,10 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 .vns-card-chip.vns-chip-teal { --chip: var(--pal-teal); }
 .vns-card-chip.vns-chip-blue { --chip: var(--pal-blue); }
 .vns-card-chip.vns-chip-purple { --chip: var(--pal-purple); }
-.monaco-editor .vns-asset-label.vns-card-chip,
-.vns-doc .vns-asset-chip.vns-card-chip { background: var(--chip); color: #1e1e1e; } /* 實心底色＋深色字（暗色主題的顏色偏亮） */
-.vns-doc .vns-asset-chip.vns-card-chip { padding: 0 3px; line-height: 1.3; } /* 實心底比較顯眼：瘦一點、不要撐滿整行高 */
-.monaco-editor .vns-asset-label.vns-card-chip { padding: 0 2px; }
-:root[data-theme='light'] .monaco-editor .vns-asset-label.vns-card-chip,
-:root[data-theme='light'] .vns-doc .vns-asset-chip.vns-card-chip { color: #fff; } /* 亮色主題的顏色偏深，用白字 */
+/* 淡淡的區塊色底＋左邊一條區塊色＋正文色的字：一行有兩三個方塊也不會蓋過指令 */
+.vns-doc .vns-asset-chip.vns-card-chip { background: color-mix(in srgb, var(--chip) 20%, transparent); box-shadow: inset 2px 0 0 var(--chip); color: var(--text); padding: 0 4px 0 6px; line-height: 1.3; }
+.vns-doc .vns-asset-chip.vns-card-chip.selected { box-shadow: inset 2px 0 0 var(--chip), 0 0 0 2px var(--accent); }
+.vns-doc .vns-asset-chip.vns-card-chip:has(+ .vns-find-match) { box-shadow: inset 2px 0 0 var(--chip), 0 0 0 2px rgba(234, 160, 60, 0.8); }
 .card-link .card-link-thumb { height: 1.2em; width: auto; max-width: 2.4em; object-fit: contain; border-radius: 2px; margin-right: 2px; }
 .scene-pin { flex: none; display: inline-flex; align-items: center; color: var(--pal-orange); }
 .scene-pin .codicon { font-size: 12px; }

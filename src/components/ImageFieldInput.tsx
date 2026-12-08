@@ -39,7 +39,7 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
     <div
       className={`image-field${over ? ' drop' : ''}${value ? '' : ' empty'}`}
       tabIndex={0}
-      title={value || undefined}
+      data-tip={value || undefined}
       onPaste={(e) => {
         const files = imageFiles(e.clipboardData.files);
         if (files.length === 0) return;
@@ -77,7 +77,7 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
         ) : broken ? (
           <div className="image-field-missing">找不到圖片：{path}</div>
         ) : (
-          <img className="image-field-img" src={src} alt={link ?? path} draggable={false} onError={() => setBroken(true)} onClick={() => openImageViewer(path)} title="點一下放大" />
+          <img className="image-field-img" src={src} alt={link ?? path} draggable={false} onError={() => setBroken(true)} onClick={() => openImageViewer(path)} data-tip="點一下放大" />
         )
       ) : (
         <div className="image-field-placeholder-row">
@@ -91,7 +91,7 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
             <button
               type="button"
               className="image-field-link"
-              title={linked ? `寫入的名稱：${link}\n${linked.missing ? '還沒有檔案' : linked.path}\n點一下打開這個資源` : '找不到這個資源'}
+              data-tip={linked ? `寫入的名稱：${link}\n${linked.missing ? '還沒有檔案' : linked.path}\n點一下打開這個資源` : '找不到這個資源'}
               onClick={openLinked}
               disabled={!linked}
             >

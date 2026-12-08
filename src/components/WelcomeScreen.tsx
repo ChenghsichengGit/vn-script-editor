@@ -133,7 +133,7 @@ export default function WelcomeScreen({ onOpen, startInCreateMode = false }: {
               <Icon icon="folder-opened" /> 開啟專案資料夾
             </button>
             <button disabled={busy} onClick={startCreate}>＋ 建立新專案</button>
-            <button disabled={busy} onClick={importPack} title="開啟別人打包給你的專案（.vnpack）：選好要放在哪裡，會解壓成一個專案資料夾">
+            <button disabled={busy} onClick={importPack} data-tip="開啟別人打包給你的專案（.vnpack）：選好要放在哪裡，會解壓成一個專案資料夾">
               <Icon icon="export" /> 匯入專案…
             </button>
           </div>
@@ -147,7 +147,7 @@ export default function WelcomeScreen({ onOpen, startInCreateMode = false }: {
               <div key={r.path} className="welcome-recent-row">
                 <button className="link" disabled={busy} onClick={() => openRecent(r.path)}>{r.name}</button>
                 <span className="welcome-folder">{r.path}</span>
-                <button className="icon-btn" title="從清單移除" onClick={() => removeRecent(r.path)}>×</button>
+                <button className="icon-btn" data-tip="從清單移除" onClick={() => removeRecent(r.path)}>×</button>
               </div>
             ))}
           </div>

@@ -70,7 +70,7 @@ export default function FieldGroupTabs({ groups, current, onPick, marked, classN
           }}
         >
           {g}
-          {g !== current && marked?.(g) && <span className="ext-dot" title="有其他人的修改" />}
+          {g !== current && marked?.(g) && <span className="ext-dot" data-tip="有其他人的修改" />}
         </button>
       ))}
     </div>

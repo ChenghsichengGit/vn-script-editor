@@ -23,14 +23,14 @@ export function CardImage({ path: value, className }: { path: string; className?
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [path]);
   const cls = className ? ` ${className}` : '';
-  if (link !== null && !path) return <span className={`card-image-missing${cls}`} title={value}>{linkProblem(link)}</span>;
-  if (broken) return <span className={`card-image-missing${cls}`} title={path}>找不到圖片</span>;
+  if (link !== null && !path) return <span className={`card-image-missing${cls}`} data-tip={value}>{linkProblem(link)}</span>;
+  if (broken) return <span className={`card-image-missing${cls}`} data-tip={path}>找不到圖片</span>;
   return (
     <img
       className={`card-image${cls}`}
       src={imageSrc(path)}
       alt={link ?? path}
-      title={`${link !== null ? `資源 ${link}\n` : ''}${path}（點一下放大）`}
+      data-tip={`${link !== null ? `資源 ${link}\n` : ''}${path}（點一下放大）`}
       draggable={false}
       onError={() => setBroken(true)}
       onClick={(e) => {
@@ -73,7 +73,7 @@ function CardName({ section, name }: { section: CardSectionId; name: string }) {
   if (section !== 'commands') return <span className="tree-label">{name}</span>;
   const [head, ...rest] = name.split(' ');
   return (
-    <span className="tree-label cmd-format" title={name}>
+    <span className="tree-label cmd-format" data-tip={name}>
       <span className="cmd-name">{head}</span>
       {rest.length > 0 && <span className="cmd-arg"> {rest.join(' ')}</span>}
     </span>
@@ -93,7 +93,7 @@ function FieldKey({ name, children }: { name: string; children: React.ReactNode 
     return () => ro.disconnect();
   }, [name]);
   return (
-    <span ref={ref} className={`card-key${cut ? ' overflow' : ''}`} title={cut ? name : undefined}>{children}</span>
+    <span ref={ref} className={`card-key${cut ? ' overflow' : ''}`} data-tip={cut ? name : undefined}>{children}</span>
   );
 }
 
@@ -184,7 +184,7 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
         ) : kids ? (
           <span
             className="card-kids-toggle"
-            title={kids.open ? '收起子卡片' : '展開子卡片'}
+            data-tip={kids.open ? '收起子卡片' : '展開子卡片'}
             onClick={(e) => {
               e.stopPropagation();
               kids.onToggle(e.altKey);
@@ -202,11 +202,11 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
           <CardName section={section} name={card.name} />
         )}
         {badge}
-        {hasMarks(cardTabId(section, card.id)) && <span className="ext-dot" title="有其他人的修改" />}
+        {hasMarks(cardTabId(section, card.id)) && <span className="ext-dot" data-tip="有其他人的修改" />}
         {!renaming && (
           <button
             className="icon-btn card-edit"
-            title="放大看這張卡"
+            data-tip="放大檢視這張卡"
             onClick={(e) => {
               e.stopPropagation();
               openCardViewer(section, card.id);
@@ -218,7 +218,7 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
         {!renaming && (
           <button
             className="icon-btn card-edit"
-            title="在分頁中編輯"
+            data-tip="在分頁中編輯"
             onClick={(e) => {
               e.stopPropagation(); // 避免同時觸發「展開／收起」
               ops.open(section, card.id);
@@ -234,16 +234,16 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
             <div className="card-tabs">
               <span className="card-tab">
                 <button type="button" className={showMem ? '' : 'on'} onClick={() => setSideTab('data')}>資料</button>
-                <button type="button" className="card-tab-zoom" title="放大看資料" onClick={() => openCardViewer(section, card.id)}><Icon icon="screen-full" /></button>
+                <button type="button" className="card-tab-zoom" data-tip="放大檢視資料" onClick={() => openCardViewer(section, card.id)}><Icon icon="screen-full" /></button>
               </span>
               <span className="card-tab">
                 <button type="button" className={showMem ? 'on' : ''} onClick={() => setSideTab('memory')}>記憶 {memories.length}</button>
-                <button type="button" className="card-tab-zoom" title="放大看時間線和關係" onClick={() => openMemoryViewer(section, card.id)}><Icon icon="screen-full" /></button>
+                <button type="button" className="card-tab-zoom" data-tip="放大檢視時間線和關係" onClick={() => openMemoryViewer(section, card.id)}><Icon icon="screen-full" /></button>
               </span>
             </div>
           )}
           {showMem ? (
-            <div className="card-mem" title="點一下放大看時間線和關係" onClick={() => openMemoryViewer(section, card.id)}>
+            <div className="card-mem" data-tip="點一下放大檢視時間線和關係" onClick={() => openMemoryViewer(section, card.id)}>
               {memories.length === 0 ? (
                 <span className="memory-note">還沒有記憶</span>
               ) : (
@@ -281,7 +281,7 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
           })}
           {card.detail.trim() && (
             <div className="card-fold card-detail-fold">
-              <div className="card-row clickable card-detail-open" title="放大看詳細內容" onClick={() => openCardViewer(section, card.id, 'detail')}>
+              <div className="card-row clickable card-detail-open" data-tip="放大檢視詳細內容" onClick={() => openCardViewer(section, card.id, 'detail')}>
                 <span className="card-key">
                   <Icon icon="screen-full" className="fold-chevron" /> 詳細內容
                 </span>

@@ -174,7 +174,7 @@ export function VnsFindBar({ editor, mode, seed, onMode, onClose, onGoto }: {
         />
         <span className="vns-find-label">行（共 {total} 行）</span>
         <span className="vns-find-spacer" />
-        <button type="button" className="icon-btn" title="關閉（Esc）" onClick={() => onClose()}><Icon icon="close" /></button>
+        <button type="button" className="icon-btn" data-tip="關閉（Esc）" onClick={() => onClose()}><Icon icon="close" /></button>
       </div>
     );
   }
@@ -216,16 +216,16 @@ export function VnsFindBar({ editor, mode, seed, onMode, onClose, onGoto }: {
       onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
       onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose(st.matches[st.current]))} // 焦點在按鈕上也能 Esc 關掉
     >
-      <button type="button" className="icon-btn vns-find-toggle" title={mode === 'replace' ? '收起取代' : '取代（Ctrl+H）'} onClick={() => onMode(mode === 'replace' ? 'find' : 'replace')}>
+      <button type="button" className="icon-btn vns-find-toggle" data-tip={mode === 'replace' ? '收起取代' : '取代（Ctrl+H）'} onClick={() => onMode(mode === 'replace' ? 'find' : 'replace')}>
         <Icon icon={mode === 'replace' ? 'chevron-down' : 'chevron-right'} />
       </button>
       <div className="vns-find-rows">
         <div className="vns-find-row">
           <input ref={input} className="vns-find-input" value={query} placeholder="尋找" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => keys(e, () => go(1))} />
           <span className={`vns-find-count${query && !n ? ' none' : ''}`}>{query ? (n ? `${st.current + 1} / ${n}` : '找不到') : ''}</span>
-          <button type="button" className="icon-btn" title="上一個（Shift+Enter）" disabled={!n} onClick={() => go(-1)}>↑</button>
-          <button type="button" className="icon-btn" title="下一個（Enter）" disabled={!n} onClick={() => go(1)}>↓</button>
-          <button type="button" className="icon-btn" title="關閉（Esc）" onClick={() => onClose(st.matches[st.current])}><Icon icon="close" /></button>
+          <button type="button" className="icon-btn" data-tip="上一個（Shift+Enter）" disabled={!n} onClick={() => go(-1)}>↑</button>
+          <button type="button" className="icon-btn" data-tip="下一個（Enter）" disabled={!n} onClick={() => go(1)}>↓</button>
+          <button type="button" className="icon-btn" data-tip="關閉（Esc）" onClick={() => onClose(st.matches[st.current])}><Icon icon="close" /></button>
         </div>
         {mode === 'replace' && (
           <div className="vns-find-row">

@@ -61,7 +61,7 @@ export default function FieldValueInput({ value, onChange, suggest }: Props) {
   };
   if (!editing && hasList(value)) {
     return (
-      <div className="field-value-view" tabIndex={0} title="點一下編輯" onClick={() => setEditing(true)} onFocus={() => setEditing(true)}>
+      <div className="field-value-view" tabIndex={0} data-tip="點一下編輯" onClick={() => setEditing(true)} onFocus={() => setEditing(true)}>
         <FieldText text={value} />
       </div>
     );

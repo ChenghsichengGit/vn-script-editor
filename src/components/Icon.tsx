@@ -11,7 +11,7 @@ export default function Icon({ icon, className, title }: { icon: IconDef | strin
     <span
       className={`codicon codicon-${def.name}${className ? ` ${className}` : ''}`}
       style={def.color ? { color: def.color } : undefined}
-      title={title}
+      data-tip={title}
       aria-hidden={title ? undefined : true}
     />
   );

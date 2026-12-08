@@ -153,7 +153,7 @@ export default function SearchPanel({ data, state, onState, focusKey, onJump, on
               {open &&
                 g.hits.flatMap((h, hi) =>
                   h.matches.map((m, mi) => (
-                    <div key={`${hi}:${mi}`} className="problems-row search-row" onClick={() => onJump(g, h, m)} title={m.text}>
+                    <div key={`${hi}:${mi}`} className="problems-row search-row" onClick={() => onJump(g, h, m)} data-tip={m.text}>
                       {h.label && <span className="search-label">{h.label}</span>}
                       {preview(m, h.readonly)}
                       {showReplace && !h.readonly && re instanceof RegExp && (

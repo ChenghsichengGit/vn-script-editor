@@ -39,7 +39,7 @@ function chipWidget(part: BracketPart, selected: boolean, handlers: Handlers) {
     const el = document.createElement('span');
     el.className = `param-chip${selected ? ' selected' : ''}`;
     el.contentEditable = 'false';
-    el.title = tipOf(part);
+    el.dataset.tip = tipOf(part);
     const name = document.createElement('span');
     name.className = 'param-chip-name';
     name.textContent = part.title.trim() || '（沒有名字）';

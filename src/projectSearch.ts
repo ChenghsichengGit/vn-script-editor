@@ -1,6 +1,6 @@
 import { errorText } from './hooks';
 // 整個專案的搜尋與取代（純函式，不碰畫面）：劇本全文，以及設定卡的名稱、欄位內容、詳細內容
-import { Card, CardSectionId } from './model';
+import { Card, CardSectionId, compareZh } from './model';
 
 export interface SearchOptions {
   query: string;
@@ -88,7 +88,7 @@ export function searchProject(input: SearchInput, re: RegExp): { groups: SearchG
     }
     if (hits.length > 0) groups.push({ ...group, hits, count: hits.reduce((n, h) => n + h.matches.length, 0) });
   };
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'zh-Hant');
+  const byName = (a: { name: string }, b: { name: string }) => compareZh(a.name, b.name);
   for (const [fileId, f] of Object.entries(input.files).sort(([, a], [, b]) => byName(a, b))) {
     add({ key: fileId, kind: 'file', name: f.name, folder: f.folder }, [
       { target: { kind: 'file', fileId }, label: '', text: input.contents[fileId] ?? '' },

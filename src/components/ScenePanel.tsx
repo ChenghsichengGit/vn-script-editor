@@ -1,12 +1,13 @@
 // 「本場」區塊：目前劇本用到的設定卡（指令參數裡出現的、記憶出處是這個劇本的）＋手動固定的，照區塊分組
-import { Fragment, useEffect, useState } from 'react';
+//   鍵盤：↑↓ 移動、Home／End、Enter 打開分頁、空白鍵展開欄位、F2 改名
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CardSectionId, SectionId } from '../model';
 import { cardTabId } from '../model';
 import { sectionMeta } from '../sections';
 import { sourceLabel, targetIcon } from '../memories';
 import { useChangeMarks } from '../changeMarks';
 import CardItem from './CardItem';
-import ContextMenu, { ContextMenuItem } from './ContextMenu';
+import { ContextMenuItem, SEP, useContextMenu } from './ContextMenu';
 import Icon from './Icon';
 import { FoldButton, SectionTitle, TreeProps, pinItem } from './SectionPanel';
 import { openCardViewer } from './MemoryViewer';
@@ -25,7 +26,7 @@ export default function ScenePanel(props: Props) {
   const { id, scene } = props;
   const meta = sectionMeta(id);
   const [bulk, setBulk] = useState({ show: false, tick: 0 });
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const menu = useContextMenu();
   const [renaming, setRenaming] = useState<{ section: CardSectionId; id: string } | null>(null);
   const [bodies, setBodies] = useState<Set<string>>(new Set()); // 欄位展開著的卡（卡片分頁 id）
   const [sel, setSel] = useState<string | null>(null); // 點一下選到的卡；點兩下打開分頁
@@ -47,10 +48,44 @@ export default function ScenePanel(props: Props) {
     setBulk((b) => ({ show, tick: b.tick + 1 }));
     setBodies(show ? new Set(scene.items.map((it) => cardTabId(it.section, it.card.id))) : new Set());
   };
-  const openMenu = (e: React.MouseEvent, items: ContextMenuItem[]) => {
+  const openMenu = menu.open;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const keys = scene.items.map((it) => cardTabId(it.section, it.card.id));
+  // 選到的卡在看不到的地方：捲過去
+  useEffect(() => {
+    bodyRef.current?.querySelector('.ap-selected')?.scrollIntoView({ block: 'nearest' });
+  }, [sel]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || renaming || keys.length === 0) return;
+    const i = sel ? keys.indexOf(sel) : -1;
+    const item = scene.items[i];
+    const go = (j: number) => setSel(keys[Math.max(0, Math.min(keys.length - 1, j))]);
+    switch (e.key) {
+      case 'ArrowDown':
+        go(i + 1);
+        break;
+      case 'ArrowUp':
+        go(i < 0 ? 0 : i - 1);
+        break;
+      case 'Home':
+        go(0);
+        break;
+      case 'End':
+        go(keys.length - 1);
+        break;
+      case 'Enter':
+        if (item) props.cardOps.open(item.section, item.card.id);
+        break;
+      case ' ':
+        if (item) toggleBody(keys[i]);
+        break;
+      case 'F2':
+        if (item) setRenaming({ section: item.section, id: item.card.id });
+        break;
+      default:
+        return;
+    }
     e.preventDefault();
-    e.stopPropagation();
-    setMenu({ x: e.clientX, y: e.clientY, items });
   };
   const rootItems: ContextMenuItem[] = [{ label: bulk.show ? '全部收起' : '全部展開', onClick: toggleBulk }];
   let lastSection: CardSectionId | null = null;
@@ -66,7 +101,7 @@ export default function ScenePanel(props: Props) {
         onMouseDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest('button')) props.onHeaderDrag(props.slot ?? id, e);
         }}
-        onContextMenu={(e) => openMenu(e, rootItems)}
+        onContextMenu={(e) => openMenu(e, [...rootItems, ...props.layoutMenu(props.slot ?? id)])}
       >
         {!props.floating && <FoldButton id={id} folded={props.folded.includes(id)} onFold={props.onFold} />}
         <SectionTitle
@@ -87,7 +122,7 @@ export default function ScenePanel(props: Props) {
           </button>
         </span>
       </div>
-      <div className="section-body ap-tree" tabIndex={0} onContextMenu={(e) => openMenu(e, rootItems)}>
+      <div className="section-body ap-tree" ref={bodyRef} tabIndex={0} onKeyDown={onKeyDown} onContextMenu={(e) => openMenu(e, rootItems)}>
         {!scene.path ? (
           <div className="scene-note">打開劇本後，這裡會列出這一場用到的角色和設定。</div>
         ) : scene.items.length === 0 ? (
@@ -115,31 +150,42 @@ export default function ScenePanel(props: Props) {
                   bodyOpen={bodies.has(cardTabId(section, card.id))}
                   onBodyToggle={() => toggleBody(cardTabId(section, card.id))}
                   rowProps={{
-                    onClick: () => setSel(cardTabId(section, card.id)),
+                    onClick: () => {
+                      setSel(cardTabId(section, card.id));
+                      bodyRef.current?.focus({ preventScroll: true }); // 之後可以用鍵盤移動
+                    },
                     onDoubleClick: () => props.cardOps.open(section, card.id),
                   }}
                   rowClass={` ap-row${sel === cardTabId(section, card.id) ? ' ap-selected' : ''}`}
                   onMenu={(e) =>
                     openMenu(e, [
-                      { label: '編輯', onClick: () => props.cardOps.open(section, card.id) },
+                      // 跟側邊欄卡片的右鍵選單同樣的用詞、順序
+                      { label: '編輯（開分頁）', onClick: () => props.cardOps.open(section, card.id) },
                       { label: '放大檢視', onClick: () => openCardViewer(section, card.id) },
+                      {
+                        label: bodies.has(cardTabId(section, card.id)) ? '收起欄位（空白鍵）' : '展開欄位（空白鍵）',
+                        onClick: () => toggleBody(cardTabId(section, card.id)),
+                      },
+                      SEP,
+                      { label: '複製名稱', onClick: () => void navigator.clipboard.writeText(card.name) },
                       ...pinItem(scene, section, card.name),
+                      SEP,
                       { label: '重新命名', onClick: () => setRenaming({ section, id: card.id }) },
                     ])
                   }
                   renaming={renaming?.section === section && renaming.id === card.id}
                   onRename={(name) => props.cardOps.rename(section, card.id, name)}
-                  onRenameClose={() => setRenaming(null)}
+                  onRenameClose={() => (setRenaming(null), bodyRef.current?.focus({ preventScroll: true }))}
                   schemaFields={props.schemas[section]?.fields ?? []}
                   targetIcon={(name) => targetIcon(props.cards, name, section)}
-                  badge={pinned ? <span className="scene-pin" title="手動固定在本場"><Icon icon="pin" /></span> : undefined}
+                  badge={pinned ? <span className="scene-pin" data-tip="手動固定在本場"><Icon icon="pin" /></span> : undefined}
                 />
               </Fragment>
             );
           })
         )}
       </div>
-      {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menu.items} />}
+      {menu.element}
     </div>
   );
 }

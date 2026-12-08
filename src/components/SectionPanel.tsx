@@ -3,8 +3,8 @@
 //   點一下選取（Ctrl／Shift 多選），點兩下或 Enter 打開分頁；←→ 收合（卡片先管欄位、再管子卡片）、↑↓ 移動、F2 改名、Delete 刪除、空白鍵 = 展開／收起卡片的欄位
 //   拖曳：放在列的上半／下半 = 排在它前面／後面，放在資料夾（或有子卡片的卡）中間 = 放進去；選了好幾個可以一起拖
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { FileOps, FolderOps } from '../App';
-import { Card, CardOps, CardSectionId, ItemOrder, Schemas, SectionId, folderOrderKey, orderEntries, parseCardTab } from '../model';
+import type { FileOps, FolderOps } from '../app/treeOps';
+import { Card, CardOps, CardSectionId, ItemOrder, Schemas, SectionId, compareZh, folderOrderKey, orderEntries, parseCardTab } from '../model';
 import { COMMANDS_ID, sectionDef, sectionMeta } from '../sections';
 import { cardsToHtml, htmlFileName } from '../exportHtml';
 import { errorText } from '../hooks';
@@ -14,11 +14,12 @@ import type { AssetTree } from '../assets';
 import { targetIcon } from '../memories';
 import { childFolderOf, findChildFolder, folderBase, isInFolder, joinFolder, parentFolder } from '../projectFiles';
 import CardItem from './CardItem';
-import ContextMenu, { ContextMenuItem, SEP } from './ContextMenu';
+import { ContextMenuItem, SEP, useContextMenu } from './ContextMenu';
 import NameInput from './NameInput';
 import Icon, { fileIcon } from './Icon';
 import { hasMarks, useChangeMarks } from '../changeMarks';
 import { openCardViewer } from './MemoryViewer';
+import { confirmAsk, notify } from './Dialog';
 import { PathBar, SearchHead, TreeArrow, TreeToolbar, useTreeNav } from './TreeKit';
 
 // 卡片右鍵：固定到本場／從本場移除（有打開劇本、不是指令卡才有）
@@ -33,7 +34,7 @@ const EXPAND_DELAY = 600; // 拖著東西停在摺起來的資料夾上多久（
 const NO_BULK = { show: false, tick: 0 }; // 卡片的欄位由這裡管，CardItem 自己的「全部展開」不用
 
 const rowPad = (depth: number) => 4 + depth * INDENT;
-const byName = (a: string, b: string) => a.localeCompare(b, 'zh-Hant');
+const byName = compareZh;
 
 type MenuTarget =
   | { kind: 'file'; id: string }
@@ -81,6 +82,7 @@ export interface TreeProps {
   assets: AssetTree; // 「資源」：專案「資源/」資料夾讀出來的樹
   projectRoot: string;
   onRescanAssets: () => void;
+  layoutMenu: (slot: SectionId) => ContextMenuItem[]; // 標題列右鍵最後的「版面」選單
 }
 
 export interface StackOps {
@@ -93,7 +95,7 @@ export interface StackOps {
 // 標題列：疊了好幾個區塊就畫成一排標籤，只有一個就照舊畫標題
 export function SectionTitle({ id, slot, stacks, title, tip }: { id: SectionId; slot: SectionId; stacks: StackOps; title: React.ReactNode; tip?: string }) {
   const members = stacks.members(slot);
-  if (members.length < 2) return <span className="section-title" title={tip}>{title}</span>;
+  if (members.length < 2) return <span className="section-title" data-tip={tip}>{title}</span>;
   return (
     <span className="section-tabs">
       {members.map((m) => (
@@ -101,7 +103,7 @@ export function SectionTitle({ id, slot, stacks, title, tip }: { id: SectionId; 
           key={m}
           className={`section-tab${m === id ? ' on' : ''}`}
           data-tab={m}
-          title={m === id ? tip : `切換到「${sectionMeta(m).title}」（按住可以拖曳）`}
+          data-tip={m === id ? tip : `切換到「${sectionMeta(m).title}」（按住可以拖曳）`}
           onMouseDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation(); // 不要變成拖整疊
@@ -152,7 +154,7 @@ export default function SectionPanel(props: Props) {
   const [bulk, setBulk] = useState(false); // 「全部展開」按過了
   const [bodies, setBodies] = useState<Set<string>>(new Set()); // 欄位展開著的卡片
   const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const menu = useContextMenu();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [dropLine, setDropLine] = useState<{ key: string; after: boolean } | null>(null);
@@ -314,7 +316,12 @@ export default function SectionPanel(props: Props) {
           ? `資料夾「${folderBase(items[0].folder)}」以及裡面所有的內容`
           : `「${infoOf(items[0]).name}」`
         : `這 ${items.length} 個項目${items.some((i) => i.kind === 'folder') ? '（資料夾連同裡面的內容）' : ''}`;
-    if (!window.confirm(`要刪除${label}嗎？`)) return;
+    // 只刪一張有子卡片的卡：等一下會直接問子卡片怎麼辦（含取消），這裡不用再問一次
+    const first = items[0];
+    const only = items.length === 1 && first.kind === 'card' ? cards.find((c) => c.id === first.id) : undefined;
+    const kids = only && findChildFolder(props.folders[id], only);
+    const withKids = !!kids && (cards.some((c) => c !== only && isInFolder(c.folder ?? '', kids)) || props.folders[id].some((f) => f !== kids && isInFolder(f, kids)));
+    if (!withKids && !(await confirmAsk(`要刪除${label}嗎？`, { ok: '刪除', danger: true }))) return;
     for (const it of items) {
       if (it.kind === 'folder') await props.folderOps.remove(id, it.folder);
       else if (it.kind === 'file') props.fileOps.remove(it.id);
@@ -541,14 +548,14 @@ export default function SectionPanel(props: Props) {
     return out;
   };
   const exportHtml = async (list: Card[], title: string) => {
-    if (!list.length) return window.alert('沒有可以輸出的卡片。');
+    if (!list.length) return void notify('沒有可以輸出的卡片。');
     try {
       const def = sectionDef(id);
       if (!def) return;
       const html = await cardsToHtml({ title, section: def, schema: props.schemas[cardSection].fields, cards: list, font: settings.scriptFontFamily });
       await window.api.exportSaveText(htmlFileName(title), html);
     } catch (e) {
-      window.alert(`輸出成 HTML 失敗：${errorText(e)}`);
+      void notify(`輸出成 HTML 失敗：${errorText(e)}`);
     }
   };
   // 「輸出 ▸」子選單：之後其他格式也加在這裡
@@ -627,12 +634,7 @@ export default function SectionPanel(props: Props) {
       del({ kind: 'folder', folder: t.folder }),
     ];
   };
-  const openMenuAt = (x: number, y: number, items: ContextMenuItem[]) => setMenu({ x, y, items });
-  const openMenu = (e: React.MouseEvent, items: ContextMenuItem[]) => {
-    e.preventDefault();
-    e.stopPropagation(); // 列上的右鍵不要再傳到外層空白處，否則會被換成「最上層」的選單
-    openMenuAt(e.clientX, e.clientY, items);
-  };
+  const openMenu = menu.open;
   const targetOf = (row: Row): MenuTarget =>
     row.kind === 'file' ? { kind: 'file', id: row.fileId } : row.kind === 'card' ? { kind: 'card', section: cardSection, id: row.card.id } : { kind: 'folder', section: id, folder: row.folder };
   const rowMenu = (e: React.MouseEvent, row: Row) => {
@@ -744,7 +746,7 @@ export default function SectionPanel(props: Props) {
             {flat && file.folder && <span className="ap-where">{file.folder.split('/').join(' › ')}</span>}
           </span>
         )}
-        {hasMarks(fileId) && <span className="ext-dot" title="有其他人的修改" />}
+        {hasMarks(fileId) && <span className="ext-dot" data-tip="有其他人的修改" />}
       </div>
     );
   };
@@ -817,6 +819,7 @@ export default function SectionPanel(props: Props) {
   };
 
   const short = !!props.short && !props.floating && editing === null;
+  const isEmpty = props.folders[id].length === 0 && (isFiles ? Object.keys(props.files).length === 0 : props.cards[id].length === 0);
   const cur = rowById(nav.cursor);
   const pathText = cur ? [meta.title, ...folderOfRow(cur).split('/').filter(Boolean), nameOfRow(cur)].join('／') : '';
   const pathIcon = !cur ? undefined : cur.kind === 'folder' ? 'folder' : cur.kind === 'file' ? fileIcon(cur.file.name) : meta.icon;
@@ -832,7 +835,7 @@ export default function SectionPanel(props: Props) {
         onMouseDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest('button')) props.onHeaderDrag(props.slot ?? id, e);
         }}
-        onContextMenu={(e) => openMenu(e, menuItems({ kind: 'root' }))}
+        onContextMenu={(e) => openMenu(e, [...menuItems({ kind: 'root' }), ...props.layoutMenu(props.slot ?? id)])}
       >
         {!props.floating && <FoldButton id={id} folded={props.folded.includes(id)} onFold={props.onFold} />}
         <SectionTitle id={id} slot={props.slot ?? id} stacks={props.stacks} title={meta.title} />
@@ -846,7 +849,7 @@ export default function SectionPanel(props: Props) {
       </div>
       <TreeToolbar
         plusTip={`新增${itemWord}、資料夾（加在選到的位置；也可以從 Ctrl+Shift+P 新增）`}
-        onPlus={(x, y) => openMenuAt(x, y, plusItems())}
+        onPlus={(x, y) => menu.openAt(x, y, plusItems())}
         query={query}
         setQuery={setQuery}
         placeholder="搜尋名稱"
@@ -869,9 +872,17 @@ export default function SectionPanel(props: Props) {
           ? rows.map((r) => (r.kind === 'file' ? fileRow(r, 0, true) : r.kind === 'card' ? cardRow(r, 0, true) : null))
           : renderLevel('', 0)}
         {searching && rows.length === 0 && <div className="scene-note">沒有符合的{itemWord}。</div>}
+        {!searching && isEmpty && (
+          <div className="scene-note section-empty">
+            還沒有{itemWord}。
+            <button type="button" className="link" onClick={(e) => menu.below(e.currentTarget, plusItems())}>
+              ＋ 新增{itemWord}…
+            </button>
+          </div>
+        )}
       </div>
       <PathBar icon={pathIcon} text={pathText} count={nav.selected.size} />
-      {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menu.items} />}
+      {menu.element}
     </div>
   );
 }

@@ -44,7 +44,7 @@ function RubyPrompt({ req, onClose }: { req: RubyRequest; onClose: () => void })
   };
   return createPortal(
     <div className="ruby-prompt" ref={ref} style={pos}>
-      <span className="ruby-prompt-base" title={req.base}>{req.base}</span>
+      <span className="ruby-prompt-base" data-tip={req.base}>{req.base}</span>
       <input
         ref={inputRef}
         value={rt}

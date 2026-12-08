@@ -23,10 +23,14 @@ export function setCommandPrefixes(list: string[]): boolean {
 export const commandPrefixes = () => prefixes;
 export const isTagName = (name: string) => name.startsWith(TAG);
 
-const codeOf = (text: string) => {
+// 這一行 // 註解前面的部分
+export const codeOf = (text: string) => {
   const i = text.indexOf('//');
   return i < 0 ? text : text.slice(0, i);
 };
+
+// 標題：「= 大」「== 中」「=== 小」（=後面要有空白），前面加 // 是被註解掉的標題（大綱仍會列出）。群組：縮排、//、=們、空白、文字
+export const HEADING = /^(\s*)(\/\/)?(={1,3})(?!=)(\s+)(.*)$/;
 
 // 這一行開頭是什麼：command = 指令行（@…）、tag = 標籤行（#…）、null = 一般文字
 export function lineKind(text: string): 'command' | 'tag' | null {

@@ -220,19 +220,14 @@ export function SearchHead({ text, onBack }: { text: React.ReactNode; onBack: ()
   );
 }
 
-// 最下面的路徑列：選到的東西在哪裡；多選時加上「選了 N 個」
+// 最下面的路徑列：選到的東西在哪裡；多選時加上「選了 N 個」（沒選東西就不顯示）
 export function PathBar({ icon, text, count }: { icon?: IconDef | string; text: string; count: number }) {
+  if (!text) return null;
   return (
-    <div className="ap-pathbar" title={text}>
-      {text ? (
-        <>
-          <Icon icon={icon ?? 'folder'} />
-          <span>{text}</span>
-          {count > 1 && <span className="ap-count">（選了 {count} 個）</span>}
-        </>
-      ) : (
-        <span className="ap-dim">點一下選取，點兩下開啟</span>
-      )}
+    <div className="ap-pathbar" data-tip={text}>
+      <Icon icon={icon ?? 'folder'} />
+      <span>{text}</span>
+      {count > 1 && <span className="ap-count">（選了 {count} 個）</span>}
     </div>
   );
 }

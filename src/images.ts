@@ -1,4 +1,5 @@
 import { errorText } from './hooks';
+import { notify } from './components/Dialog';
 // 圖片：統一放在專案的「圖片/」資料夾，卡片欄位和詳細內容裡記相對路徑（例如 圖片/立繪.png）
 
 let root: string | null = null;
@@ -61,4 +62,4 @@ export async function removeUnusedImages(root: string, texts: string[]): Promise
   }
 }
 
-export const imageError = (e: unknown) => window.alert(`圖片存檔失敗：${errorText(e)}`);
+export const imageError = (e: unknown) => void notify(`圖片儲存失敗：${errorText(e)}`);

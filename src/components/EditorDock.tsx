@@ -15,7 +15,7 @@ import {
   themeDark,
 } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
-import { Card, CardSectionId, Schemas, cardTabId, parseCardTab } from '../model';
+import { Card, CardSectionId, Schemas, cardTabId, compareZh, parseCardTab } from '../model';
 import ScriptEditor from './ScriptEditor';
 import VnsEditor from './VnsEditor';
 import CardEditor from './CardEditor';
@@ -79,7 +79,7 @@ function EditorPanel({ api, params }: IDockviewPanelProps<PanelParams>) {
           targetNames: [...new Set(Object.values(ctx.cards).flatMap((list) => list.map((c) => c.name)))].filter((n) => n !== card.name),
           scripts: Object.values(ctx.files)
             .map((f) => ({ path: scriptPath(f), label: scriptPath(f).replace(/\.[^./]+$/, '') }))
-            .sort((a, b) => a.path.localeCompare(b.path, 'zh-Hant')),
+            .sort((a, b) => compareZh(a.path, b.path)),
           hasTarget: (name) => !!findTargetCard(ctx.cards, name, cardRef.section),
           targetIcon: (name) => targetIcon(ctx.cards, name, cardRef.section),
           onOpenTarget: (name) => {
@@ -116,7 +116,6 @@ function EditorPanel({ api, params }: IDockviewPanelProps<PanelParams>) {
       onChange={(text) => ctx.onFileChange(tabId, text)}
       onCursor={ctx.onCursor}
       active={ctx.activePanelId === api.id}
-      fileName={ctx.files[tabId].name}
     />
   );
 }
@@ -136,7 +135,7 @@ function EditorTab({ api, params }: IDockviewPanelHeaderProps<PanelParams>) {
         {icon && <Icon icon={icon} className="tab-icon" />}
         {ctx.tabLabel(tabId)}
       </span>
-      {ctx.isDirty(tabId) && <span className="tab-dirty" title="尚未儲存">●</span>}
+      {ctx.isDirty(tabId) && <span className="tab-dirty" data-tip="尚未儲存">●</span>}
       <button
         type="button"
         className="dv-default-tab-action"
@@ -153,7 +152,21 @@ function EditorTab({ api, params }: IDockviewPanelHeaderProps<PanelParams>) {
   );
 }
 
-const Watermark = () => <div className="empty" style={{ height: '100%' }}>從左側開啟劇本或設定卡</div>;
+const Watermark = () => (
+  <div className="editor-empty editor-watermark" style={{ height: '100%' }}>
+    <div>
+      <div>從側邊欄開啟劇本或設定卡</div>
+      <dl>
+        <dt>Ctrl+P</dt>
+        <dd>用名稱快速開啟</dd>
+        <dt>Ctrl+Shift+P</dt>
+        <dd>所有命令</dd>
+        <dt>Ctrl+Shift+F</dt>
+        <dd>在整個專案中搜尋</dd>
+      </dl>
+    </div>
+  </div>
+);
 
 const components = { [COMPONENT]: EditorPanel };
 

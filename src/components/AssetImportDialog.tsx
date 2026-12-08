@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AssetPlace, assetName, cleanName, nameProblem, splitExt } from '../assets';
 import { imageSrc } from '../images';
-import { useKeys } from '../hooks';
+import { Dialog, DialogButton, DialogButtons } from './Dialog';
 import Icon from './Icon';
 
 export type ImportSource = { kind: 'path'; path: string } | { kind: 'file'; file: File };
@@ -35,11 +35,6 @@ export default function AssetImportDialog({ place, items, existing, onConfirm, o
     [items],
   );
   useEffect(() => () => previews.forEach((u) => u.startsWith('blob:') && URL.revokeObjectURL(u)), [previews]);
-  useKeys((e) => {
-    if (e.key !== 'Escape' || busy) return false;
-    onCancel();
-    return true;
-  }, [busy, onCancel]);
   const names = stems.map((s, i) => s.trim() + exts[i]);
   const problems = names.map((n, i) => {
     const bad = nameProblem(stems[i]);
@@ -61,9 +56,20 @@ export default function AssetImportDialog({ place, items, existing, onConfirm, o
     }
   };
   return (
-    <div className="close-backdrop">
-      <div className="close-panel asset-import" role="dialog" aria-label="加入檔案">
-        <div className="close-message">
+    <Dialog
+      title="加入檔案"
+      onClose={() => !busy && onCancel()}
+      closeOnBackdrop={false}
+      showClose={!busy}
+      width="min(640px, 92vw)"
+      footer={
+        <DialogButtons>
+          <DialogButton primary disabled={blocked || busy} onClick={() => void submit()}>{busy ? '加入中…' : '加入'}</DialogButton>
+          <DialogButton disabled={busy} onClick={onCancel}>取消</DialogButton>
+        </DialogButtons>
+      }
+    >
+        <div className="dlg-message">
           加入 {items.length} 個檔案到：<b>{where}</b>
         </div>
         <div className="asset-import-list">
@@ -74,23 +80,18 @@ export default function AssetImportDialog({ place, items, existing, onConfirm, o
                 className="asset-import-input"
                 value={stems[i]}
                 autoFocus={i === 0}
-                title={`原檔名：${it.original}`}
+                data-tip={`原檔名：${it.original}`}
                 onChange={(e) => setStems((s) => s.map((v, j) => (j === i ? e.target.value : v)))}
                 onKeyDown={(e) => e.key === 'Enter' && void submit()}
               />
               <span className="asset-import-ext">{exts[i]}</span>
-              <span className="asset-import-name" title="指令裡用的名稱">
+              <span className="asset-import-name" data-tip="指令裡用的名稱">
                 → {stems[i].trim() ? assetName(place.category, place.folder, names[i]) : ''}
               </span>
               {problems[i] && <span className="asset-import-problem"><Icon icon="warning" /> {problems[i]}</span>}
             </div>
           ))}
         </div>
-        <div className="close-buttons">
-          <button type="button" className="close-btn primary" disabled={blocked || busy} onClick={() => void submit()}>{busy ? '加入中…' : '加入'}</button>
-          <button type="button" className="close-btn" disabled={busy} onClick={onCancel}>取消</button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

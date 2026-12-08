@@ -2,6 +2,7 @@ import { errorText } from '../hooks';
 import { useEffect, useState } from 'react';
 import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { Dialog, DialogButton, DialogButtons } from './Dialog';
 
 export default function UpdateDialog({ beforeInstall, manualCheck }: { beforeInstall: () => Promise<unknown>; manualCheck: number }) {
   const [update, setUpdate] = useState<Update | null>(null);
@@ -29,14 +30,9 @@ export default function UpdateDialog({ beforeInstall, manualCheck }: { beforeIns
   }, [manualCheck]);
   if (notice && !update) {
     return (
-      <div className="close-backdrop">
-        <div className="close-panel" role="dialog" aria-label="檢查更新">
-          <div className="close-message">{notice}</div>
-          <div className="close-buttons">
-            <button type="button" className="close-btn primary" onClick={() => setNotice(null)} autoFocus>確定</button>
-          </div>
-        </div>
-      </div>
+      <Dialog title="檢查更新" onClose={() => setNotice(null)} width={420} footer={<DialogButtons><DialogButton primary onClick={() => setNotice(null)} autoFocus>確定</DialogButton></DialogButtons>}>
+        <div className="dlg-message">{notice}</div>
+      </Dialog>
     );
   }
   if (!update) return null;
@@ -60,24 +56,30 @@ export default function UpdateDialog({ beforeInstall, manualCheck }: { beforeIns
   };
   const percent = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null;
   return (
-    <div className="close-backdrop">
-      <div className="close-panel update-panel" role="dialog" aria-label="有新版本">
-        <div className="close-message">
-          有新版本 <b>{update.version}</b>（目前是 {update.currentVersion}）
-        </div>
-        {update.body && <div className="update-notes">{update.body}</div>}
-        {progress && (
-          <div className="update-progress">
-            <div className="update-bar" style={{ width: `${percent ?? 100}%` }} />
-            <span>{percent !== null ? `下載中… ${percent}%` : '下載中…'}</span>
-          </div>
-        )}
-        {error && <div className="close-error">更新失敗：{error}</div>}
-        <div className="close-buttons">
-          <button type="button" className="close-btn primary" disabled={!!progress} onClick={() => void install()}>{progress ? '更新中…' : '更新'}</button>
-          <button type="button" className="close-btn" disabled={!!progress} onClick={() => setUpdate(null)}>稍後再說</button>
-        </div>
+    <Dialog
+      title="有新版本"
+      onClose={() => !progress && setUpdate(null)}
+      closeOnBackdrop={false}
+      showClose={!progress}
+      width={420}
+      footer={
+        <DialogButtons>
+          <DialogButton primary disabled={!!progress} onClick={() => void install()}>{progress ? '更新中…' : '更新'}</DialogButton>
+          <DialogButton disabled={!!progress} onClick={() => setUpdate(null)}>稍後再說</DialogButton>
+        </DialogButtons>
+      }
+    >
+      <div className="dlg-message">
+        有新版本 <b>{update.version}</b>（目前是 {update.currentVersion}）
       </div>
-    </div>
+      {update.body && <div className="update-notes">{update.body}</div>}
+      {progress && (
+        <div className="update-progress">
+          <div className="update-bar" style={{ width: `${percent ?? 100}%` }} />
+          <span>{percent !== null ? `下載中… ${percent}%` : '下載中…'}</span>
+        </div>
+      )}
+      {error && <div className="dlg-error">更新失敗：{error}</div>}
+    </Dialog>
   );
 }

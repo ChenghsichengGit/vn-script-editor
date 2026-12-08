@@ -7,7 +7,7 @@ interface DefaultFont {
   style: string;
 }
 import { FONT_OPTIONS, FontOption, findFont, fontValue, loadFont } from '../fonts';
-import { useEscape } from '../hooks';
+import { Dialog, DialogButton, DialogButtons } from './Dialog';
 
 const DEFAULT_SAMPLE = '「欸嘿，今天也要加油喔！」桃花笑著推開咖啡廳的門。';
 let lastSample = DEFAULT_SAMPLE; // 改過的範例文字，下次打開設定還在
@@ -83,7 +83,6 @@ export default function FontPicker({ title, hint, fallback, value, onChange }: {
 
 // 字型選擇視窗：疊在設定頁上面；點字型卡 = 套用並關掉，Esc／點外面／取消 = 不變
 function FontDialog({ title, fallback, value, onPick, onClose }: { title: string; fallback: DefaultFont; value: string; onPick: (v: string) => void; onClose: () => void }) {
-  useEscape(onClose);
   const [sample, setSampleState] = useState(lastSample);
   const setSample = (s: string) => {
     lastSample = s;
@@ -92,10 +91,10 @@ function FontDialog({ title, fallback, value, onPick, onClose }: { title: string
   const current = findFont(value);
   const [customText, setCustomText] = useState(value.trim() !== '' && !current ? value : '');
   return (
-    <div className="font-dialog" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="font-dialog-box" role="dialog" aria-label="選擇字型">
-        <div className="settings-header">
-          <span className="settings-title">選擇{title}</span>
+    <Dialog
+      title={
+        <div className="font-dialog-title">
+          <span>選擇{title}</span>
           <input
             type="text"
             className="settings-text font-picker-sample"
@@ -104,34 +103,34 @@ function FontDialog({ title, fallback, value, onPick, onClose }: { title: string
             onChange={(e) => setSample(e.target.value)}
           />
         </div>
-        <div className="font-dialog-body">
-          <div className="font-grid">
-            <FontCard font={null} fallback={fallback} sample={sample} on={value.trim() === ''} onPick={() => onPick('')} />
-            {FONT_OPTIONS.map((f) => (
-              <FontCard key={f.family} font={f} fallback={fallback} sample={sample} on={current === f} onPick={() => onPick(fontValue(f))} />
-            ))}
-          </div>
-          <div className="font-custom">
-            <span>自訂：</span>
-            <input
-              type="text"
-              className="settings-text"
-              value={customText}
-              placeholder="電腦上有裝的字型名稱，例如 華康圓體"
-              onChange={(e) => setCustomText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && customText.trim() && onPick(customText.trim())}
-            />
-            <button type="button" className="settings-btn" disabled={!customText.trim()} onClick={() => onPick(customText.trim())}>使用這個字型</button>
-            {customText.trim() && (
-              <span className="font-custom-preview" style={{ fontFamily: `${customText.trim()}, ${fallback.family}` }}>{sample || DEFAULT_SAMPLE}</span>
-            )}
-          </div>
-        </div>
-        <div className="settings-footer">
-          <span />
-          <button type="button" className="settings-btn" onClick={onClose}>取消</button>
-        </div>
+      }
+      label="選擇字型"
+      onClose={onClose}
+      width="min(900px, calc(100% - 32px))"
+      height="min(640px, calc(100% - 32px))"
+      footer={<DialogButtons><DialogButton onClick={onClose}>取消</DialogButton></DialogButtons>}
+    >
+      <div className="font-grid">
+        <FontCard font={null} fallback={fallback} sample={sample} on={value.trim() === ''} onPick={() => onPick('')} />
+        {FONT_OPTIONS.map((f) => (
+          <FontCard key={f.family} font={f} fallback={fallback} sample={sample} on={current === f} onPick={() => onPick(fontValue(f))} />
+        ))}
       </div>
-    </div>
+      <div className="font-custom">
+        <span>自訂：</span>
+        <input
+          type="text"
+          className="settings-text"
+          value={customText}
+          placeholder="電腦上有裝的字型名稱，例如 華康圓體"
+          onChange={(e) => setCustomText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && customText.trim() && onPick(customText.trim())}
+        />
+        <button type="button" className="settings-btn" disabled={!customText.trim()} onClick={() => onPick(customText.trim())}>使用這個字型</button>
+        {customText.trim() && (
+          <span className="font-custom-preview" style={{ fontFamily: `${customText.trim()}, ${fallback.family}` }}>{sample || DEFAULT_SAMPLE}</span>
+        )}
+      </div>
+    </Dialog>
   );
 }
