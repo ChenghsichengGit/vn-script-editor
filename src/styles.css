@@ -956,7 +956,7 @@ body.image-viewer-dragging, body.image-viewer-dragging .image-viewer-img { curso
 .memory-list > .text-btn { align-self: flex-start; }
 .memory-row {
   display: grid;
-  grid-template-columns: 16px 64px 120px 64px minmax(0, 1fr) 150px 24px;
+  grid-template-columns: 16px 110px 120px 64px minmax(0, 1fr) 150px 24px;
   gap: 6px;
   align-items: center;
   border-radius: 3px;
@@ -1334,3 +1334,14 @@ body :is(
   .card-mem-text,
   .search-preview
 ) { font-family: var(--content-font, 'Segoe UI', 'Microsoft JhengHei UI', sans-serif); }
+/* 指令卡的「預覽」欄位（PreviewFieldInput）：一行一個效果，下拉選效果和參數 */
+.preview-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 3px 0; min-width: 0; }
+.preview-rule { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preview-rule select { min-width: 90px; }
+.preview-rule select.bad { color: var(--pal-red, #f48771); }
+.preview-rule-params { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.preview-rule-param { display: inline-flex; align-items: center; gap: 4px; }
+.preview-rule-or { color: var(--text-dim); font-size: 12px; }
+.preview-rule-add-or { font-size: 12px; }
+.preview-rule .icon-btn { padding: 0 2px; color: var(--text-dim); }
+.preview-field-note { font-size: 12px; color: var(--text-dim); }

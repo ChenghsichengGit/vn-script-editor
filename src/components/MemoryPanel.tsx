@@ -162,7 +162,7 @@ export default function MemoryPanel({
               }}
             >
               <span className="memory-grip" title="按住上下拖曳，調整時間順序" onMouseDown={(e) => startDrag(i, e)}><Icon icon="gripper" /></span>
-              <input className="memory-time" value={m.time} placeholder="時間" onChange={(e) => setRow(i, { time: e.target.value })} />
+              <input className="memory-time" value={m.time} title={m.time || undefined} placeholder="時間" onChange={(e) => setRow(i, { time: e.target.value })} />
               <span className="memory-target">
                 <input list={listId} value={m.target} placeholder="對象" onChange={(e) => setRow(i, { target: e.target.value })} />
                 <button

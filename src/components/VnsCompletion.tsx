@@ -52,9 +52,14 @@ function computeReplace(state: EditorState, from: number, to: number): Completio
   const current = state.doc.textBetween(from, to);
   const mark = current.startsWith('\\');
   if (mark ? !COMPLETE_BLOCKS.has($from.parent.type.name) : $from.parent.type.name !== 'vnsCommand') return CLOSED;
-  const items = mark ? markCompletions(true, markSectionOf(current)) :completionsAt(textBefore($from.parent, $from.parentOffset)).items;
+  const before = mark ? '' : textBefore($from.parent, $from.parentOffset);
+  const r = mark ? { items: markCompletions(true, markSectionOf(current)), from: 0 } : completionsAt(before);
+  const { items } = r;
   if (!items.length) return CLOSED;
-  return { open: true, items, index: Math.max(items.findIndex((c) => (mark ? c.insertText : c.label) === current), 0), from, to, replace: true };
+  // 選項的值（角色:saki 的 saki）：清單項目是 角色:桃花，從 角色: 開始換
+  const start = mark ? from : from - (before.length - r.from);
+  const whole = state.doc.textBetween(start, to);
+  return { open: true, items, index: Math.max(items.findIndex((c) => (mark ? c.insertText : c.label) === whole), 0), from: start, to, replace: true };
 }
 
 // 這一筆是打字造成的（有插入文字，不是貼上、拖放、外部重新載入）

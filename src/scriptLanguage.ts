@@ -51,7 +51,7 @@ const COLOR_HINT = '要填顏色名稱或 #色號';
 
 // 選項（用法裡的 < >）：可以不寫、順序不限、每個最多一次
 //   <nowait> 開關（flag）；<in:cut/fade> 寫成 in:cut、in:fade；<dur:float> 寫成 dur:1.5（類型同 [ ]，沒寫類型 = 任何字）
-//   <face:[表情]> 寫成 face:微笑，可以填的值跟 [表情] 一樣（ref）
+//   <face:[表情]> 寫成 face:微笑，可以填的值跟 [表情] 一樣（ref）；<[角色]> = <角色:[角色]>
 type OptParam = { kind: 'option'; key: string; flag: boolean; values?: string[]; type?: ParamType; ref?: string; desc?: string };
 type Param =
   | { kind: 'ref'; name: string; type?: ParamType; optional: boolean; def?: string; desc?: string } // [名字]、[time:int=0]、[time:int?：說明]
@@ -70,7 +70,7 @@ interface Usage {
   paths: Map<string, string>; // 指令卡上和參數同名的欄位寫的是資料夾路徑（資源/角色/{角色}/**/表情）：值 = 那些資料夾裡的檔名
 }
 
-type Command = { name: string; usages: Usage[]; description: string; cardId: string }; // name 含開頭符號，例如 #speaker、@fade；cardId：寫這個指令的（第一張）指令卡
+type Command = { name: string; usages: Usage[]; description: string; cardId: string; preview: string[] }; // preview：指令卡「預覽」欄位的每一行（背景 [背景]） // name 含開頭符號，例如 #speaker、@fade；cardId：寫這個指令的（第一張）指令卡
 // 設定卡：方塊點了要開哪張卡、畫什麼顏色（區塊圖示的顏色）；where = 「角色／桃花」，滑鼠提示用
 type CardRef = { section: CardSectionId; id: string; color?: string; where: string };
 // title：給人看的名稱（資源：立繪_桃花_一般；名稱寫入別的欄位的設定卡：卡片名稱「紗季」，value 是 saki）；card：值是設定卡的名稱或欄位
@@ -122,6 +122,9 @@ function parseParam(token: string): Param {
 //   類型或值後面再一個冒號 → 說明。例：<full:全螢幕>、<in:cut/fade>、<dur:float:淡入秒數>、<in:cut/fade：轉場>
 //   只有一個值可以選：寫成 <mode:fast/>
 function parseOption(inner: string): OptParam | null {
+  // <[角色]> = <角色:[角色]>：選項名稱和清單都是「角色」；<[角色]:說話的人> 冒號後是說明
+  const own = /^\[([^\[\]:：\s]+)\]\s*(?:[:：](.*))?$/.exec(inner.trim());
+  if (own) return { kind: 'option', key: own[1], flag: false, ref: own[1], desc: own[2]?.trim() || undefined };
   const [keyPart, ...rest] = inner.split(/[:：]/);
   const key = keyPart.trim();
   if (!key || /\s/.test(key)) return null;
@@ -218,8 +221,10 @@ export function setScriptData(cards: Record<CardSectionId, Card[]>, schemas: Sch
         if (isAssetPath(field.value)) paths.set(field.key, field.value.trim());
         else ownOptions.set(field.key, parseOptions(field.value));
       }
-      const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description, cardId: card.id }).get(name)!;
+      const preview = linesOf(fieldOf(card, '預覽'));
+      const cmd = byName.get(name) ?? byName.set(name, { name, usages: [], description, cardId: card.id, preview }).get(name)!;
       cmd.description ||= description;
+      if (!cmd.preview.length) cmd.preview = preview;
       if (!cmd.usages.some((u) => u.format === format)) cmd.usages.push({ params, opts, format, description: desc, ownOptions, paths });
     }
   }
@@ -696,11 +701,15 @@ function argChips(line: ParsedPart): ScriptChip[] {
     const end = part.start + part.word.length;
     for (const u of matchUsages(cmd, prev)) {
       const p = slotAt(u, [...prev, part.word], i);
-      if (p?.kind !== 'ref' || u.ownOptions.has(p.name)) continue;
-      const asset = findAsset(p.name, part.word);
-      if (asset) return void out.push(assetChip(part.start, end, asset));
-      const v = paramValues.get(p.name)?.find((v) => v.value === part.word && v.card);
-      if (v?.card) return void out.push(v.title ? cardChip(part.start, end, v.title, v.card, false, v.value) : cardChip(part.start, end, part.word, v.card, false));
+      // 選項 角色:saki（<[角色]>、<角色:[角色]>）：方塊只蓋冒號後面的值
+      const name = p?.kind === 'ref' ? p.name : p?.kind === 'option' && p.ref ? p.ref : null;
+      const word = p?.kind === 'option' ? optionValue(p, part.word) : part.word;
+      if (!name || !word || u.ownOptions.has(name)) continue;
+      const start = end - word.length;
+      const asset = findAsset(name, word);
+      if (asset) return void out.push(assetChip(start, end, asset));
+      const v = paramValues.get(name)?.find((v) => v.value === word && v.card);
+      if (v?.card) return void out.push(v.title ? cardChip(start, end, v.title, v.card, false, v.value) : cardChip(start, end, word, v.card, false));
     }
   });
   return out;
@@ -1290,7 +1299,154 @@ export const FIXED_COMMAND_FIELDS: { name: string; description: string }[] = [
       '這個指令的各種寫法：一行寫一種；字後面緊接冒號是那個字的說明，[ ] 裡冒號後面是參數說明，空白加冒號是整行說明，例如\n#fade in：淡入 [time:int?：漸變時間]\n< > 是選項：可以不寫、順序不限，例如\n@bg [background] <in:cut/fade> <dur:float> <nowait:不等演出結束>',
   },
   { name: '說明', description: '這個指令是做什麼的：會顯示在劇本的補齊清單裡' },
+  {
+    name: '預覽',
+    description:
+      '這個指令在預覽（F5）裡做什麼：一行一個效果，選用哪個參數的值；可以選好幾個參數，用第一個有填的，例如\n名字 [show] [角色]：有寫 show 就顯示 show，沒有就顯示角色的名稱',
+  },
 ];
+
+// ── 預覽效果：指令卡「預覽」欄位寫的（背景 [背景]、CG [cg]、名字 [show] [角色]、立繪 [表情] 角色 [角色] 位置 [at] 拿掉 [out]、說話 [角色]） ──
+//   一行一個效果；後面可以寫好幾個參數，用第一個有填的
+//   立繪：一個角色一份（「角色」參數分辨是誰；沒選就用圖片分辨），再下一次指令 = 換圖或換位置；位置填 left/center/right、左/中/右
+//   劇本裡寫了「拿掉」的選項（out、out:fade）或值寫 none／off／關閉 = 拿掉
+export type PreviewKind = 'bg' | 'cg' | 'name' | 'sprite' | 'speak' | 'bg-off' | 'cg-off';
+export const PREVIEW_KINDS: { kind: PreviewKind; label: string; desc: string; hidden?: boolean }[] = [
+  { kind: 'bg', label: '背景', desc: '換背景圖（參數的值是資源圖片）' },
+  { kind: 'cg', label: 'CG', desc: '顯示 CG，蓋在背景和立繪上' },
+  { kind: 'name', label: '名字', desc: '這一句的名字（設定卡的值顯示卡片名稱）' },
+  { kind: 'sprite', label: '立繪', desc: '顯示立繪：一個角色一份，再下一次指令就換圖或換位置' },
+  { kind: 'speak', label: '說話', desc: '誰在說話：說話者原大原色、排在最前，其他人縮小壓暗（值要跟立繪的「角色」一樣）' },
+  // 舊的寫法：照樣讀得懂，選單不列
+  { kind: 'cg-off', label: 'CG 關閉', desc: '拿掉 CG', hidden: true },
+  { kind: 'bg-off', label: '背景 關閉', desc: '拿掉背景圖', hidden: true },
+];
+// who：立繪是哪個角色的參數；pos：立繪位置的參數；off：劇本寫了這個選項（out、out:fade）就拿掉
+export type PreviewRule = { kind: PreviewKind; params: string[]; who?: string; pos?: string; off?: string };
+const RULE_WORDS = ['角色', '位置', '拿掉'] as const;
+export function parsePreviewRules(text: string): PreviewRule[] {
+  const out: PreviewRule[] = [];
+  for (const line of linesOf(text)) {
+    const m = /^(\S+)\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const off = /^(關閉|off)$/i.test(m[2].trim());
+    const k = PREVIEW_KINDS.find((x) => x.label.split(' ')[0].toLowerCase() === m[1].toLowerCase() && x.kind.endsWith('-off') === off);
+    if (!k) continue;
+    if (off) {
+      out.push({ kind: k.kind, params: [] });
+      continue;
+    }
+    // 「角色 [x]」「位置 [x]」「拿掉 [x]」：關鍵字在 [ ] 外面（[角色] 這種參數名稱不算）
+    const parts = ` ${m[2]}`.split(/\s+(角色|位置|拿掉)\s*(?=\[)/);
+    const refs = (t = '') => [...t.matchAll(/\[([^\[\]]+)\]/g)].map((x) => x[1].trim());
+    const seg: Partial<Record<(typeof RULE_WORDS)[number], string>> = {};
+    for (let i = 1; i < parts.length; i += 2) seg[parts[i] as (typeof RULE_WORDS)[number]] = refs(parts[i + 1])[0];
+    const r: PreviewRule = { kind: k.kind, params: refs(parts[0]) };
+    if (k.kind === 'sprite') (r.who = seg['角色'] ?? ''), (r.pos = seg['位置'] ?? '');
+    if (seg['拿掉'] && (k.kind === 'bg' || k.kind === 'cg' || k.kind === 'sprite')) r.off = seg['拿掉'];
+    out.push(r);
+  }
+  return out;
+}
+export const previewRuleText = (r: PreviewRule) =>
+  [
+    PREVIEW_KINDS.find((k) => k.kind === r.kind)!.label,
+    ...r.params.filter(Boolean).map((p) => `[${p}]`),
+    ...(r.kind === 'sprite' && r.who ? ['角色', `[${r.who}]`] : []),
+    ...(r.kind === 'sprite' && r.pos ? ['位置', `[${r.pos}]`] : []),
+    ...(r.off && (r.kind === 'bg' || r.kind === 'cg' || r.kind === 'sprite') ? ['拿掉', `[${r.off}]`] : []),
+  ].join(' ');
+// 指令卡用法裡所有的選項名稱（含開關 <out>）和固定字（@cg out）：「拿掉」選單用
+export function cardOptionNames(card: Card): string[] {
+  const out = new Set<string>();
+  for (const line of [card.name, ...linesOf(fieldOf(card, '用法'))]) {
+    const { params, opts } = parseUsage(line);
+    for (const o of opts) out.add(o.key);
+    for (const p of params) if (p.kind === 'literal') out.add(p.text); // 固定字（@cg out 的 out）
+  }
+  return [...out];
+}
+// 指令卡用法裡所有可以拿值的參數：[名字]、<[名字]>、<show:string> 的 show
+export function cardParamNames(card: Card): string[] {
+  const out = new Set<string>();
+  for (const line of [card.name, ...linesOf(fieldOf(card, '用法'))]) {
+    const { params, opts } = parseUsage(line);
+    for (const p of params) if (p.kind === 'ref') out.add(p.name);
+    for (const o of opts) if (!o.flag) out.add(o.ref ?? o.key);
+  }
+  return [...out];
+}
+export type SpritePos = 'left' | 'center' | 'right';
+export type PreviewEffect =
+  | { kind: 'bg' | 'cg'; value: string; image?: string } // image：資源的路徑（找不到圖 = 沒有）
+  | { kind: 'bg-off' | 'cg-off' }
+  // 立繪：who = 角色（沒選角色參數 = 用圖片分辨）；沒寫的（圖片、位置）維持原樣
+  | { kind: 'sprite'; who?: string; value?: string; image?: string; pos?: SpritePos }
+  | { kind: 'sprite-off'; who?: string; value?: string; pos?: SpritePos } // 都沒有 = 全部拿掉
+  | { kind: 'speak'; who: string }
+  | { kind: 'name'; value: string; name: string }; // name：顯示的名字（設定卡的名稱）
+const isOff = (v: string) => /^(none|off|關閉)$/i.test(v);
+const spritePos = (v = ''): SpritePos => (/^(left|l|左)$/i.test(v) ? 'left' : /^(right|r|右)$/i.test(v) ? 'right' : 'center');
+// 參數值 → 圖片：先找同名類別的資源，再找任何類別裡檔名或寫入名稱一樣的圖片
+//   參數欄位寫了資料夾路徑（資源/character/{角色}）：照同一行填的值，只在那個資料夾找，找不到就是沒有
+//   沒寫路徑：同名的圖好幾張時，挑資料夾名稱（或備註）對到同一行別的值的（momoka、桃花）
+function previewImage(u: Usage | undefined, line: string[], param: string, value: string) {
+  const fits = (a: Asset) => a.image && !a.missing && (a.name === value || a.label === value);
+  const all = assetTree.categories.flatMap((c) => c.assets).filter(fits);
+  const pattern = u?.paths.get(param);
+  if (pattern) {
+    const { segs } = pathSegs(pattern, (n) => lineValueOf(u!, line, n));
+    return all.find((a) => inPath(segs, [a.category, ...a.folder.split('/').filter(Boolean)]))?.path;
+  }
+  const own = findAsset(param, value);
+  if (own?.image && !own.missing) return own.path;
+  const hints = new Set<string>();
+  for (const w of line) {
+    const v = w.includes(':') ? w.slice(w.indexOf(':') + 1) : w;
+    if (!v || v === value) continue;
+    hints.add(v);
+    for (const list of paramValues.values()) for (const x of list) if (x.value === v && x.title) hints.add(x.title);
+  }
+  const score = (a: Asset) => [a.category, ...a.folder.split('/').filter(Boolean), ...placeTitles(a)].filter((d) => hints.has(d)).length;
+  return all.reduce<Asset | undefined>((best, a) => (!best || score(a) > score(best) ? a : best), undefined)?.path;
+}
+// 一個指令或標籤（「@bg 咖啡廳 in:fade」）在預覽裡的效果
+export function previewEffects(text: string): PreviewEffect[] {
+  const [name, ...words] = text.trim().split(/\s+/);
+  const cmd = name ? findCommand(name) : undefined;
+  if (!cmd?.preview.length) return [];
+  const u = matchUsages(cmd, words)[0] ?? cmd.usages[0];
+  const valueOf = (p: string) => (u ? lineValueOf(u, words, p) : undefined);
+  const out: PreviewEffect[] = [];
+  for (const r of parsePreviewRules(cmd.preview.join('\n'))) {
+    if (r.kind === 'bg-off' || r.kind === 'cg-off') {
+      out.push({ kind: r.kind });
+      continue;
+    }
+    // 第一個有填的參數
+    const param = r.params.find((p) => valueOf(p) !== undefined);
+    const value = param ? valueOf(param)! : undefined;
+    const removing = !!r.off && words.some((w) => w === r.off || w.startsWith(`${r.off}:`)); // 劇本寫了「拿掉」的選項（out、out:fade）
+    if (r.kind === 'sprite') {
+      const who = r.who ? valueOf(r.who) : undefined;
+      const posWord = r.pos ? valueOf(r.pos) : undefined;
+      const pos = posWord !== undefined ? spritePos(posWord) : undefined;
+      if (removing || (value !== undefined && isOff(value))) out.push({ kind: 'sprite-off', ...(who !== undefined && { who }), ...(value !== undefined && !isOff(value) && { value }), ...(pos && { pos }) });
+      else if (who !== undefined || value !== undefined)
+        out.push({ kind: 'sprite', ...(who !== undefined && { who }), ...(value !== undefined && param && { value, image: previewImage(u, words, param, value) }), ...(pos && { pos }) });
+      continue;
+    }
+    if (removing) {
+      if (r.kind === 'bg' || r.kind === 'cg') out.push({ kind: r.kind === 'bg' ? 'bg-off' : 'cg-off' });
+      continue;
+    }
+    if (value === undefined || !param) continue;
+    if (r.kind === 'name') out.push({ kind: 'name', value, name: (paramValues.get(param) ?? []).find((v) => v.value === value && v.title)?.title ?? value });
+    else if (r.kind === 'speak') out.push({ kind: 'speak', who: value });
+    else if (r.kind === 'bg' || r.kind === 'cg') out.push(isOff(value) ? { kind: r.kind === 'bg' ? 'bg-off' : 'cg-off' } : { kind: r.kind, value, image: previewImage(u, words, param, value) });
+  }
+  return out;
+}
 
 export function commandSpecialFields(card: Card): Map<string, string> {
   const out = new Map<string, string>();

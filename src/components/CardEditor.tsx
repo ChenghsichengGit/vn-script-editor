@@ -10,6 +10,7 @@ import ContextMenu, { ContextMenuItem } from './ContextMenu';
 import ParamLineInput, { focusParamLine } from './ParamLineInput';
 import Icon from './Icon';
 import FieldValueInput from './FieldValueInput';
+import PreviewFieldInput from './PreviewFieldInput';
 import ImageFieldInput from './ImageFieldInput';
 import MemoryPanel, { MemoryLinks } from './MemoryPanel';
 import { FIXED_COMMAND_FIELDS, assetPathSuggest, bracketSuggest, cardRefNames, commandSpecialFields, onScriptDataChange, refFieldStatus } from '../scriptLanguage';
@@ -261,7 +262,9 @@ export default function CardEditor({ card, isCommand, schemaFields, flashKeys, m
                     {use && <Icon icon="sparkle" className="field-special" />}
                   </div>
                 )}
-                {isCommand && f.key.trim() === '用法' ? (usageEditor(i, f.value)) : (schemaField ? schemaField.type : f.type) === 'image' ? (
+                {isCommand && f.key.trim() === '用法' ? (usageEditor(i, f.value)) : isCommand && f.key.trim() === '預覽' ? (
+                  <PreviewFieldInput card={card} value={f.value} onChange={(value) => setField(i, { value })} />
+                ) : (schemaField ? schemaField.type : f.type) === 'image' ? (
                   <ImageFieldInput value={f.value} onChange={(value) => setField(i, { value })} />
                 ) : (
                   <div
