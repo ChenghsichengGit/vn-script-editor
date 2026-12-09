@@ -22,6 +22,7 @@ import {
   paramHint,
 } from '../scriptLanguage';
 import { SCRIPT, cards, loadFixture } from './fixtures';
+import { nameOf, previewSteps } from '../script/previewModel';
 
 beforeAll(loadFixture);
 
@@ -113,5 +114,14 @@ describe('指令卡欄位', () => {
   it('assetPathSuggest / refFieldStatus', () => {
     for (const [v, c] of [['資', 1], ['資源/', 3], ['資源/角色/', 6], ['資源/角色/{', 7]] as const) expect([v, assetPathSuggest(show, '表情', v, c)]).toMatchSnapshot();
     for (const v of ['資源/角色/{角色}/表情', '資源/不存在', '一般\n微笑']) expect([v, refFieldStatus(show, '表情', v)]).toMatchSnapshot();
+  });
+});
+
+describe('預覽', () => {
+  it('單獨一行的 # 標籤給下一句台詞（中間夾著指令也一樣）', () => {
+    const { steps } = previewSteps('#name momoka\n@bg 咖啡廳\n歡迎光臨！');
+    const line = steps.find((s) => s.kind === 'line');
+    expect(line?.kind === 'line' && nameOf(line)).toBe('桃花');
+    expect(steps[0].cmds).toEqual([]);
   });
 });

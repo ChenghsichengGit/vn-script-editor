@@ -50,9 +50,8 @@ export function previewSteps(text: string): { steps: Step[]; tail: Cmd[] } {
     const parts = commandParts(code);
     const kind = lineKind(code.trim());
     if (kind === 'command') {
-      // 指令行：自己一步，顯示在對話框裡
-      steps.push({ kind: 'cmd', cmd: cmd(code, source), source, cmds: pending });
-      take();
+      // 指令行：自己一步，顯示在對話框裡；前面單獨一行的 # 標籤留給下一句台詞（ink 也是這樣，中間夾著指令也一樣）
+      steps.push({ kind: 'cmd', cmd: cmd(code, source), source, cmds: [] });
       return;
     }
     if (kind === 'tag') {
