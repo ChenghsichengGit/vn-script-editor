@@ -315,6 +315,7 @@ export default function ParamLineInput({ value, onChange, suggest, className, pl
       }),
       attributes: { class: 'param-line-editor', spellcheck: 'false', 'data-placeholder': placeholder ?? '' },
       handleKeyDown: (v, e) => {
+        if (!e.isTrusted) return false; // ProseMirror 自己補送的假按鍵不理（重讀畫面會讀錯游標）
         if (listKeys(v, e)) return true;
         // 改完原文：Enter／Esc 變回標籤（這一下不新增下一行）
         if ((e.key === 'Enter' || e.key === 'Escape') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && closeOpen(v, true)) {

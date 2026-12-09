@@ -379,7 +379,8 @@ export const VnsAssetChips = Extension.create({
         },
         props: {
           decorations: (state) => key.getState(state)?.set,
-          handleKeyDown: (view, event) => (vertical.keyDown(view, event), deleteChip(view, event)), // 也處理左右鍵
+          // 也處理左右鍵；ProseMirror 自己補送的假 Backspace（瀏覽器刪了一行第一個字時）不理：這時重讀畫面會讀到行首，變成跟上一行合併
+          handleKeyDown: (view, event) => event.isTrusted && (vertical.keyDown(view, event), deleteChip(view, event)),
           handleDOMEvents: { blur: (view) => (closeOpen(view, false), false) },
         },
         appendTransaction: (trs, oldState, newState) =>
