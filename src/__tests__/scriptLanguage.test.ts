@@ -125,6 +125,10 @@ describe('預覽', () => {
     expect(steps[0].cmds).toEqual([]);
   });
 
+  it('名字標籤沿用到下一次，只寫標籤名稱 = 清掉；「名字：台詞」只管那一句', () => {
+    const { steps } = previewSteps('#name momoka\n一\n二\n紗季：三\n四\n#name\n五');
+    expect(steps.map((s) => s.kind === 'line' && nameOf(s))).toEqual(['桃花', '桃花', '紗季', '桃花', '']);
+  });
   const textOf = (s: Step) => (s.kind === 'line' ? s.units.map((u) => u.text).join('') : '');
   it('行頭 + 接在上一句台詞後面（全形也算），中間換行', () => {
     const { steps } = previewSteps('桃花：要喝點什麼？\n+有熱可可、\n\n＋還有蛋糕。\n紗季：好啊');

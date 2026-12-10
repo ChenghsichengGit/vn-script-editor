@@ -8,7 +8,8 @@ export type Unit = { text: string; rt?: string; group?: number }; // 一個字�
 // 一個指令或標籤；problem = 那一行的紅線說明；effects = 指令卡「預覽」欄位寫的效果（換背景、CG、名字）
 type Cmd = { text: string; source: number; problem?: string; effects: PreviewEffect[] };
 // cmds = 上一步到這一步之間的標籤（含這一句後面接的標籤）；end = 這一步最後是第幾行（台詞後面接 + 行時比 source 大）
-export type Step = ({ kind: 'line'; name: string; units: Unit[] } | { kind: 'title'; level: number; text: string } | { kind: 'cmd'; cmd: Cmd }) & { source: number; end: number; cmds: Cmd[] };
+// line 的 name = 「名字：台詞」寫的名字；who = 這一句實際顯示的名字（見 previewSteps 最後）
+export type Step = ({ kind: 'line'; name: string; who: string; units: Unit[] } | { kind: 'title'; level: number; text: string } | { kind: 'cmd'; cmd: Cmd }) & { source: number; end: number; cmds: Cmd[] };
 // 行頭的 +（全形也算）：接在上一句台詞後面，跟它一起顯示
 const JOIN = /^[+＋]\s*/;
 
@@ -75,9 +76,15 @@ export function previewSteps(text: string): { steps: Step[]; tail: Cmd[] } {
     }
     const m = /^([^：\s]{1,20})：\s*(.*)$/.exec(body);
     const [name, line] = m ? [m[1], m[2]] : ['', body.replace(JOIN, '')];
-    steps.push({ kind: 'line', name, units: unitsOf(line), source, end: source, cmds });
+    steps.push({ kind: 'line', name, who: name, units: unitsOf(line), source, end: source, cmds });
     take();
   });
+  // 名字：標籤或指令的「名字」效果（#speaker 角色:saki）一直用到下一次（只寫 #speaker = 清掉）；「名字：台詞」只管那一句、優先
+  let current = '';
+  for (const s of steps) {
+    for (const e of [...s.cmds, ...(s.kind === 'cmd' ? [s.cmd] : [])].flatMap((c) => c.effects)) if (e.kind === 'name') current = e.name;
+    if (s.kind === 'line') s.who = s.name || current;
+  }
   return { steps, tail: pending };
 }
 
@@ -141,7 +148,7 @@ export function sceneAt(steps: Step[], tail: Cmd[], index: number): Scene {
       else if (e.kind === 'cg') scene.cg = e;
       else if (e.kind === 'bg-off') scene.bg = undefined;
       else if (e.kind === 'cg-off') scene.cg = undefined;
-      else if (e.kind === 'speak') scene.speaker = e.who;
+      else if (e.kind === 'speak') scene.speaker = e.who || undefined;
       else if (e.kind === 'sprite') {
         // 同一個角色：沒寫的（圖片、位置）維持原樣
         const key = e.who ?? e.value!;
@@ -175,8 +182,5 @@ export function placeSprites(sprites: Sprite[], speaker: string | undefined): Pl
   }
   return out;
 }
-// 這一句的名字：標籤（#speaker 角色:saki）的「名字」效果優先
-export const nameOf = (step: Extract<Step, { kind: 'line' }>) => {
-  const e = step.cmds.flatMap((c) => c.effects).filter((x) => x.kind === 'name').pop();
-  return e?.kind === 'name' ? e.name : step.name;
-};
+// 這一句的名字（previewSteps 算好的 who）
+export const nameOf = (step: Extract<Step, { kind: 'line' }>) => step.who;

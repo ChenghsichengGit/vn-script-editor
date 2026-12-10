@@ -62,8 +62,8 @@ export type PreviewEffect =
   // 立繪：who = 角色（沒選角色參數 = 用圖片分辨）；沒寫的（圖片、位置）維持原樣
   | { kind: 'sprite'; who?: string; value?: string; image?: string; pos?: SpritePos }
   | { kind: 'sprite-off'; who?: string; value?: string; pos?: SpritePos } // 都沒有 = 全部拿掉
-  | { kind: 'speak'; who: string }
-  | { kind: 'name'; value: string; name: string }; // name：顯示的名字（設定卡的名稱）
+  | { kind: 'speak'; who: string } // who 空的 = 沒有人在說話
+  | { kind: 'name'; value: string; name: string }; // name：顯示的名字（設定卡的名稱）；空的 = 清掉名字
 const isOff = (v: string) => /^(none|off|關閉)$/i.test(v);
 const spritePos = (v = ''): SpritePos => (/^(left|l|左)$/i.test(v) ? 'left' : /^(right|r|右)$/i.test(v) ? 'right' : 'center');
 // 參數值 → 圖片：先找同名類別的資源，再找任何類別裡檔名或寫入名稱一樣的圖片
@@ -117,6 +117,11 @@ export function previewEffects(text: string): PreviewEffect[] {
     }
     if (removing) {
       if (r.kind === 'bg' || r.kind === 'cg') out.push({ kind: r.kind === 'bg' ? 'bg-off' : 'cg-off' });
+      continue;
+    }
+    // 名字、說話沒填（只寫 #speaker）= 沒有說話者（名字會沿用到下一次，所以要明白說清掉了）
+    if ((r.kind === 'name' || r.kind === 'speak') && (value === undefined || isOff(value))) {
+      out.push(r.kind === 'name' ? { kind: 'name', value: '', name: '' } : { kind: 'speak', who: '' });
       continue;
     }
     if (value === undefined || !param) continue;
