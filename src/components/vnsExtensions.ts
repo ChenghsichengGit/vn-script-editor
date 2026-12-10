@@ -241,6 +241,8 @@ function blockCommandDecorations(node: import('@tiptap/pm/model').Node, offset: 
   const at = offset + 1;
   const comment = t.indexOf('//');
   const code = comment < 0 ? t : t.slice(0, comment);
+  // 行頭是 +：接在上一句台詞後面一起顯示，縮排加左邊一條線
+  if (!command && /^\s*[+＋]/.test(code)) decos.push(Decoration.node(offset, offset + node.nodeSize, { class: 'vns-join-line' }));
   for (const p of commandParts(code)) {
     const nameEnd = p.start + /^\S*/.exec(code.slice(p.start))![0].length;
     const end = p.start + code.slice(p.start, p.end).trimEnd().length;

@@ -7,8 +7,10 @@ import { findRubies } from '../ruby';
 export type Unit = { text: string; rt?: string; group?: number }; // 一個字；標音的字帶 rt，同一組標音 group 一樣
 // 一個指令或標籤；problem = 那一行的紅線說明；effects = 指令卡「預覽」欄位寫的效果（換背景、CG、名字）
 type Cmd = { text: string; source: number; problem?: string; effects: PreviewEffect[] };
-// cmds = 上一步到這一步之間的標籤（含這一句後面接的標籤）
-export type Step = ({ kind: 'line'; name: string; units: Unit[] } | { kind: 'title'; level: number; text: string } | { kind: 'cmd'; cmd: Cmd }) & { source: number; cmds: Cmd[] };
+// cmds = 上一步到這一步之間的標籤（含這一句後面接的標籤）；end = 這一步最後是第幾行（台詞後面接 + 行時比 source 大）
+export type Step = ({ kind: 'line'; name: string; units: Unit[] } | { kind: 'title'; level: number; text: string } | { kind: 'cmd'; cmd: Cmd }) & { source: number; end: number; cmds: Cmd[] };
+// 行頭的 +（全形也算）：接在上一句台詞後面，跟它一起顯示
+const JOIN = /^[+＋]\s*/;
 
 // 預覽用的標題（行已經去掉縮排，註解掉的標題不播）
 // 預覽用的標題：行已經去掉前後空白；註解掉的標題（//=）不會到這裡
@@ -43,7 +45,7 @@ export function previewSteps(text: string): { steps: Step[]; tail: Cmd[] } {
     const h = HEADING.exec(trimmed);
     if (h) {
       const title = unmark(codeOf(h[2])).trim();
-      if (title) steps.push({ kind: 'title', level: h[1].length, text: title.replace(/\{([^{}|\n]+)\|[^{}|\n]*\}/g, '$1'), source, cmds: pending }), take();
+      if (title) steps.push({ kind: 'title', level: h[1].length, text: title.replace(/\{([^{}|\n]+)\|[^{}|\n]*\}/g, '$1'), source, end: source, cmds: pending }), take();
       return;
     }
     const code = codeOf(raw);
@@ -51,7 +53,7 @@ export function previewSteps(text: string): { steps: Step[]; tail: Cmd[] } {
     const kind = lineKind(code.trim());
     if (kind === 'command') {
       // 指令行：自己一步，顯示在對話框裡；前面單獨一行的 # 標籤留給下一句台詞（ink 也是這樣，中間夾著指令也一樣）
-      steps.push({ kind: 'cmd', cmd: cmd(code, source), source, cmds: [] });
+      steps.push({ kind: 'cmd', cmd: cmd(code, source), source, end: source, cmds: [] });
       return;
     }
     if (kind === 'tag') {
@@ -61,13 +63,55 @@ export function previewSteps(text: string): { steps: Step[]; tail: Cmd[] } {
     }
     const body = unmark((parts.length ? code.slice(0, parts[0].start) : code).trim()); // 台詞後面接的 #標籤 拿掉
     if (!body) return;
-    const m = /^([^：\s]{1,20})：\s*(.*)$/.exec(body);
-    const [name, line] = m ? [m[1], m[2]] : ['', body];
     const cmds = [...pending, ...parts.map((p) => cmd(code.slice(p.start, p.end), source))];
-    steps.push({ kind: 'line', name, units: unitsOf(line), source, cmds });
+    // + 行：上一步是台詞就接在它後面（換一行），一起打字；不是台詞就當一般的一行
+    const last = steps[steps.length - 1];
+    if (JOIN.test(body) && last?.kind === 'line') {
+      last.units.push({ text: '\n' }, ...unitsOf(body.replace(JOIN, '')));
+      last.cmds.push(...cmds);
+      last.end = source;
+      take();
+      return;
+    }
+    const m = /^([^：\s]{1,20})：\s*(.*)$/.exec(body);
+    const [name, line] = m ? [m[1], m[2]] : ['', body.replace(JOIN, '')];
+    steps.push({ kind: 'line', name, units: unitsOf(line), source, end: source, cmds });
     take();
   });
   return { steps, tail: pending };
+}
+
+// 對話框疊舊台詞：speaker = 換人說話時清空；keep = 只留最近幾句（含現在這句）
+export type BoxMode = 'speaker' | 'keep';
+// 第 index 步時，對話框裡疊在下面的舊台詞是第幾步（新的在前）；指令那一步不算進去也不會清空，標題會清空
+export function boxHistory(steps: Step[], index: number, mode: BoxMode, keep: number): number[] {
+  const cur = steps[index];
+  if (!cur || cur.kind === 'title') return [];
+  const out: number[] = [];
+  let who = cur.kind === 'line' ? nameOf(cur) : undefined;
+  for (let i = index - 1; i >= 0 && (mode === 'speaker' || out.length < keep - 1); i--) {
+    const s = steps[i];
+    if (s.kind === 'title') break;
+    if (s.kind === 'cmd') continue;
+    const name = nameOf(s);
+    if (mode === 'speaker' && who !== undefined && name !== who) break;
+    who = name;
+    out.push(i);
+  }
+  return out;
+}
+
+// 每個說話者一個顏色：照劇本裡第一次出場的順序分配，旁白灰色（預覽畫面是暗底，用亮一點的顏色）
+const SPEAKER_COLORS = ['#ff8fb1', '#5fd0a8', '#7aa2ff', '#ffb86b', '#c3a6ff', '#6fd3ff', '#e6d36b', '#ff7f7f'];
+export const NARRATOR_COLOR = 'rgba(255, 255, 255, 0.35)';
+export function speakerColors(steps: Step[]): Map<string, string> {
+  const out = new Map<string, string>([['', NARRATOR_COLOR]]);
+  for (const s of steps) {
+    if (s.kind !== 'line') continue;
+    const name = nameOf(s);
+    if (!out.has(name)) out.set(name, SPEAKER_COLORS[(out.size - 1) % SPEAKER_COLORS.length]);
+  }
+  return out;
 }
 
 // 播到第 index 步（含）為止，每個指令最後一次寫的參數（@bgm → cafe）；已經播完（index = 步數）就連 tail 也算

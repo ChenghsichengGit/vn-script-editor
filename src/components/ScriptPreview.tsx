@@ -5,7 +5,7 @@
 //   AUTO：打完字停一下自動下一行；快進（按鈕或按住 Ctrl）：整行直接出來、很快換下一行；到劇本結束都會停
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { POS_LABEL, Step, Unit, nameOf, placeSprites, previewSteps, sceneAt, stateAt } from '../script/previewModel';
+import { BoxMode, POS_LABEL, Step, Unit, boxHistory, nameOf, placeSprites, previewSteps, sceneAt, speakerColors, stateAt } from '../script/previewModel';
 import { imageSrc } from '../images';
 import { useEscape, useKeys } from '../hooks';
 import { DEFAULT_FONT_FAMILY, useSettings } from '../settings';
@@ -41,6 +41,22 @@ const loadSpeed = (): SpeedId => {
   }
 };
 
+// 對話框疊舊台詞的方式（換人清空／只留最近幾句）
+const BOX_KEY = 'vn-preview-box';
+const KEEPS = [2, 3, 4];
+type BoxSetting = { mode: BoxMode; keep: number };
+const loadBox = (): BoxSetting => {
+  try {
+    const v = JSON.parse(localStorage.getItem(BOX_KEY) ?? '{}');
+    return { mode: v.mode === 'keep' ? 'keep' : 'speaker', keep: KEEPS.includes(v.keep) ? v.keep : 3 };
+  } catch {
+    return { mode: 'speaker', keep: 3 };
+  }
+};
+// 疊在下面第 depth 層（0 = 現在這句）：越下面越小越淡
+const OLD_OPACITY = [1, 0.55, 0.35, 0.22];
+const layerStyle = (depth: number) => ({ fontSize: `${0.88 ** depth}em`, opacity: OLD_OPACITY[Math.min(depth, OLD_OPACITY.length - 1)] });
+
 // 打到第 shown 個字：標音同一組只要出現一個字就把讀音一起畫上去
 function renderUnits(units: Unit[], shown: number) {
   const out: React.ReactNode[] = [];
@@ -69,8 +85,8 @@ function renderUnits(units: Unit[], shown: number) {
 export default function ScriptPreview({ text, startLine, onClose }: { text: string; startLine: number; onClose: () => void }) {
   const settings = useSettings();
   const { steps, tail } = useMemo(() => previewSteps(text), [text]);
-  const first = Math.max(0, steps.findIndex((s) => s.source >= startLine));
-  const [index, setIndex] = useState(steps.some((s) => s.source >= startLine) ? first : steps.length);
+  const first = Math.max(0, steps.findIndex((s) => s.end >= startLine));
+  const [index, setIndex] = useState(steps.some((s) => s.end >= startLine) ? first : steps.length);
   const [shown, setShown] = useState(0);
   const [speed, setSpeed] = useState<SpeedId>(loadSpeed);
   const [auto, setAuto] = useState(false);
@@ -96,6 +112,20 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
   };
   const next = () => (typing ? setShown(total) : index < steps.length ? go(index + 1) : onClose());
   const prev = () => index > 0 && go(index - 1);
+  const [box, setBox] = useState(loadBox);
+  const pickBox = (next: Partial<BoxSetting>) => {
+    const v = { ...box, ...next };
+    setBox(v);
+    try {
+      localStorage.setItem(BOX_KEY, JSON.stringify(v));
+    } catch {
+      /* 存不了就只有這次有效 */
+    }
+  };
+  const history = useMemo(() => boxHistory(steps, index, box.mode, box.keep), [steps, index, box]);
+  const colors = useMemo(() => speakerColors(steps), [steps]);
+  const bars = box.mode === 'keep';
+  const colorOf = (s: Step) => (s.kind === 'line' ? colors.get(nameOf(s)) : undefined);
   const pickSpeed = (id: SpeedId) => {
     setSpeed(id);
     try {
@@ -232,20 +262,31 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
             <div className="script-preview-title end">（劇本結束）</div>
           ) : step.kind === 'title' ? (
             <div className={`script-preview-title level-${step.level}`}>{step.text}</div>
-          ) : step.kind === 'cmd' ? (
-            <div className="script-preview-box">
-              <div className={`script-preview-cmd${step.cmd.problem ? ' bad' : ''}`}>
-                {step.cmd.text}
-                {step.cmd.problem && <span className="why">　← {step.cmd.problem}</span>}
-                <span className="script-preview-more">▼</span>
-              </div>
-            </div>
           ) : (
             <div className="script-preview-box">
               {name && <div className="script-preview-name">{name}</div>}
-              <div className="script-preview-text">
-                {renderUnits(step.units, skipping ? total : shown)}
-                {!typing && <span className="script-preview-more">▼</span>}
+              {/* 現在這一步在最上面，舊台詞往下疊（key = 第幾步，往下移時才有縮小變淡的動畫） */}
+              <div className={`script-preview-lines${bars ? ' bars' : ''}`}>
+                {step.kind === 'cmd' ? (
+                  <div key={index} className={`script-preview-cmd${step.cmd.problem ? ' bad' : ''}`}>
+                    {step.cmd.text}
+                    {step.cmd.problem && <span className="why">　← {step.cmd.problem}</span>}
+                    <span className="script-preview-more">▼</span>
+                  </div>
+                ) : (
+                  <div key={index} className="script-preview-text" style={{ ...layerStyle(0), borderColor: bars ? colorOf(step) : undefined }}>
+                    {renderUnits(step.units, skipping ? total : shown)}
+                    {!typing && <span className="script-preview-more">▼</span>}
+                  </div>
+                )}
+                {history.map((i, d) => {
+                  const old = steps[i] as Extract<Step, { kind: 'line' }>;
+                  return (
+                    <div key={i} className="script-preview-text old" style={{ ...layerStyle(d + 1), borderColor: bars ? colorOf(old) : undefined }}>
+                      {renderUnits(old.units, old.units.length)}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -257,6 +298,20 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
         <span className="script-preview-speed">
           <button type="button" className={auto ? 'on' : ''} onClick={() => setAuto(!auto)} data-tip="自動播放：打完字停一下就換下一行">AUTO</button>
           <button type="button" className={skipping ? 'on' : ''} onClick={() => setSkipOn(!skipOn)} data-tip="快進：整行直接出來、很快換下一行（按住 Ctrl 也可以）">快進</button>
+        </span>
+        <span className="script-preview-speed">
+          <button type="button" className={box.mode === 'speaker' ? 'on' : ''} onClick={() => pickBox({ mode: 'speaker' })} data-tip="對話框疊之前的台詞，換人說話時清空">
+            換人清空
+          </button>
+          <button type="button" className={box.mode === 'keep' ? 'on' : ''} onClick={() => pickBox({ mode: 'keep' })} data-tip="對話框只留最近幾句台詞，左邊的顏色條標出是誰說的">
+            保留最近
+          </button>
+          {bars &&
+            KEEPS.map((n) => (
+              <button key={n} type="button" className={box.keep === n ? 'on' : ''} onClick={() => pickBox({ keep: n })} data-tip={`最多 ${n} 句`}>
+                {n}
+              </button>
+            ))}
         </span>
         <span className="script-preview-speed">
           {SPEEDS.map((s) => (

@@ -1015,6 +1015,8 @@ body.dragging:has(.memory-row.dragging), body.dragging:has(.memory-row.dragging)
 /* 劇本的外部修改標記（VnsChangeMarks.ts） */
 .vns-doc .ext-changed-line { background: rgba(230, 190, 60, 0.13); box-shadow: -6px 0 0 rgba(230, 190, 60, 0.13), -9px 0 0 rgba(230, 190, 60, 0.8); border-radius: 2px; }
 .vns-doc .ext-del-before { position: relative; }
+/* 行頭是 + 的台詞（接在上一句後面一起顯示）：縮排、左邊一條線 */
+.vns-doc .vns-join-line { padding-left: 1.2em; border-left: 2px solid color-mix(in srgb, var(--text-dim) 45%, transparent); }
 .vns-doc .ext-del-before::before { content: ''; position: absolute; top: -4px; left: -14px; border: 4px solid transparent; border-left: 6px solid rgba(230, 90, 90, 0.95); }
 
 /* 劇本行尾的參數提示、問題紅線（VnsDiagnostics.ts） */

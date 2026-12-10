@@ -443,6 +443,7 @@ exports[`預覽 > 步驟 1`] = `
   "steps": [
     {
       "cmds": [],
+      "end": 0,
       "kind": "title",
       "level": 1,
       "source": 0,
@@ -450,6 +451,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 2,
       "kind": "line",
       "name": "",
       "source": 2,
@@ -515,6 +517,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#name momoka",
         },
       ],
+      "end": 4,
       "kind": "line",
       "name": "桃花",
       "source": 4,
@@ -538,6 +541,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 5,
       "kind": "line",
       "name": "",
       "source": 5,
@@ -576,6 +580,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 6,
       "kind": "title",
       "level": 2,
       "source": 6,
@@ -595,6 +600,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#name saki",
         },
       ],
+      "end": 8,
       "kind": "line",
       "name": "紗季",
       "source": 8,
@@ -618,6 +624,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#show momoka 微笑 right",
         },
       ],
+      "end": 10,
       "kind": "line",
       "name": "桃花",
       "source": 10,
@@ -639,6 +646,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 11,
       "kind": "line",
       "name": "",
       "source": 11,
@@ -674,6 +682,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 12,
       "kind": "line",
       "name": "",
       "source": 12,
@@ -719,6 +728,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#unknown 這行有錯",
         },
       ],
+      "end": 14,
       "kind": "line",
       "name": "",
       "source": 14,
@@ -733,6 +743,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 15,
       "kind": "line",
       "name": "",
       "source": 15,
@@ -768,6 +779,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 16,
       "kind": "line",
       "name": "",
       "source": 16,
@@ -833,6 +845,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 17,
       "kind": "line",
       "name": "",
       "source": 17,
@@ -910,6 +923,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 18,
       "kind": "line",
       "name": "",
       "source": 18,
@@ -951,6 +965,7 @@ exports[`預覽 > 步驟 1`] = `
     },
     {
       "cmds": [],
+      "end": 19,
       "kind": "line",
       "name": "",
       "source": 19,
@@ -1033,6 +1048,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#show 紗季 一般 left",
         },
       ],
+      "end": 22,
       "kind": "line",
       "name": "",
       "source": 22,
@@ -1068,6 +1084,7 @@ exports[`預覽 > 步驟 1`] = `
           "text": "#show momoka 一般 center out",
         },
       ],
+      "end": 24,
       "kind": "line",
       "name": "",
       "source": 24,

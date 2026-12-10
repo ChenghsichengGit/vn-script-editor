@@ -22,7 +22,7 @@ import {
   paramHint,
 } from '../scriptLanguage';
 import { SCRIPT, cards, loadFixture } from './fixtures';
-import { nameOf, previewSteps } from '../script/previewModel';
+import { NARRATOR_COLOR, Step, boxHistory, nameOf, previewSteps, speakerColors } from '../script/previewModel';
 
 beforeAll(loadFixture);
 
@@ -123,5 +123,32 @@ describe('預覽', () => {
     const line = steps.find((s) => s.kind === 'line');
     expect(line?.kind === 'line' && nameOf(line)).toBe('桃花');
     expect(steps[0].cmds).toEqual([]);
+  });
+
+  const textOf = (s: Step) => (s.kind === 'line' ? s.units.map((u) => u.text).join('') : '');
+  it('行頭 + 接在上一句台詞後面（全形也算），中間換行', () => {
+    const { steps } = previewSteps('桃花：要喝點什麼？\n+有熱可可、\n\n＋還有蛋糕。\n紗季：好啊');
+    expect(steps.map(textOf)).toEqual(['要喝點什麼？\n有熱可可、\n還有蛋糕。', '好啊']);
+    expect([steps[0].source, steps[0].end]).toEqual([0, 3]);
+  });
+  it('上一步不是台詞時，+ 行自己一句', () => {
+    const { steps } = previewSteps('= 第一章\n+開始了');
+    expect(steps.map((s) => s.kind)).toEqual(['title', 'line']);
+    expect(textOf(steps[1])).toBe('開始了');
+  });
+  it('對話框疊舊台詞：換人清空／只留最近幾句；標題清空，指令不算', () => {
+    const { steps } = previewSteps('A：一\nA：二\n@bg x\nA：三\nB：四\nB：五\n= 章\nB：六');
+    // 0 一、1 二、2 @bg、3 三、4 四、5 五、6 章、7 六
+    expect(boxHistory(steps, 3, 'speaker', 3)).toEqual([1, 0]);
+    expect(boxHistory(steps, 2, 'speaker', 3)).toEqual([1, 0]);
+    expect(boxHistory(steps, 5, 'speaker', 3)).toEqual([4]);
+    expect(boxHistory(steps, 5, 'keep', 3)).toEqual([4, 3]);
+    expect(boxHistory(steps, 5, 'keep', 2)).toEqual([4]);
+    expect(boxHistory(steps, 7, 'keep', 4)).toEqual([]);
+  });
+  it('說話者顏色照第一次出場的順序，旁白固定', () => {
+    const colors = speakerColors(previewSteps('B：一\nA：二\n旁白\nB：三').steps);
+    expect(colors.get('B')).not.toBe(colors.get('A'));
+    expect(colors.get('')).toBe(NARRATOR_COLOR);
   });
 });
