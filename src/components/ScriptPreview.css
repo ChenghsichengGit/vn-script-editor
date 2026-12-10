@@ -8,6 +8,7 @@
   background: rgba(8, 9, 12, 0.96);
   color: #f2f2f2;
   user-select: none;
+  outline: none; /* 打開時拿了焦點（Esc 才不會被後面的編輯器用掉） */
 }
 .script-preview-stage {
   position: relative;
@@ -180,7 +181,6 @@
   cursor: pointer;
 }
 .script-preview-speed button.on { color: #fff; border-color: #7aa2ff; background: rgba(122, 162, 255, 0.2); }
-.script-preview-bar .icon-btn { color: rgba(255, 255, 255, 0.75); }
 /* 劇本上方的按鈕列（預覽、偵錯預覽、問題） */
 .vns-toolbar {
   flex: none;

@@ -58,7 +58,8 @@ const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
       ['F5', '從游標那一行開始預覽'],
       ['點一下／空白／Enter／→', '還在打字就整行出來，打完了就下一行'],
       ['←／↑／Backspace', '上一行'],
-      ['Esc', '關閉預覽'],
+      ['按住 Ctrl', '快進（下面的「快進」按鈕也可以；「AUTO」自動播放）'],
+      ['Esc', '結束預覽'],
     ],
   },
   {

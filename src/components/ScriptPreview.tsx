@@ -2,7 +2,8 @@
 //   名字：台詞 → 上面顯示名字；沒有「：」= 旁白；= 標題 → 置中顯示
 //   指令行（@bgm…）自己一步，用灰字顯示在對話框裡；# 標籤列在下一句的對話框上面；右邊是目前狀態
 //   點一下／空白／Enter：還在打就整行出來，打完了就下一行；← / Backspace：上一行；Esc：關掉
-import { useEffect, useMemo, useState } from 'react';
+//   AUTO：打完字停一下自動下一行；快進（按鈕或按住 Ctrl）：整行直接出來、很快換下一行；到劇本結束都會停
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { POS_LABEL, Step, Unit, nameOf, placeSprites, previewSteps, sceneAt, stateAt } from '../script/previewModel';
 import { imageSrc } from '../images';
@@ -28,6 +29,9 @@ const SPEEDS = [
 ] as const;
 type SpeedId = (typeof SPEEDS)[number]['id'];
 const SPEED_KEY = 'vn-preview-speed';
+const SKIP_MS = 60; // 快進：每一行停多久
+// AUTO：打完字後停多久（台詞越長停越久）
+const autoWait = (step: Step | undefined) => (step?.kind === 'line' ? Math.min(4000, 1200 + step.units.length * 40) : 600);
 const loadSpeed = (): SpeedId => {
   try {
     const v = localStorage.getItem(SPEED_KEY);
@@ -69,9 +73,14 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
   const [index, setIndex] = useState(steps.some((s) => s.source >= startLine) ? first : steps.length);
   const [shown, setShown] = useState(0);
   const [speed, setSpeed] = useState<SpeedId>(loadSpeed);
+  const [auto, setAuto] = useState(false);
+  const [skipOn, setSkipOn] = useState(false);
+  const [ctrl, setCtrl] = useState(false); // 按住 Ctrl
+  const skipping = skipOn || ctrl;
   const step = steps[index] as Step | undefined;
+  const atEnd = !step;
   const total = step?.kind === 'line' ? step.units.length : 0;
-  const typing = shown < total;
+  const typing = !skipping && shown < total;
 
   // 打字機：每一格多出一個字
   useEffect(() => {
@@ -95,6 +104,44 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
       /* 存不了就只有這次有效 */
     }
   };
+
+  // 快進：一行一行很快往下，到劇本結束就停（快進按鈕也關掉，不然按 ← 回去又馬上被推回結尾）
+  useEffect(() => {
+    if (atEnd) setSkipOn(false);
+    if (!skipping || atEnd) return;
+    const t = window.setTimeout(() => go(index + 1), SKIP_MS);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skipping, atEnd, index]);
+  // AUTO：打完字停一下再下一行
+  useEffect(() => {
+    if (!auto || skipping || typing || atEnd) return;
+    const t = window.setTimeout(() => go(index + 1), autoWait(step));
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, skipping, typing, atEnd, index]);
+  // 按住 Ctrl 快進：放開、按了別的鍵（Ctrl＋其他是快捷鍵）、切到別的視窗就停
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => setCtrl(e.key === 'Control');
+    const up = (e: KeyboardEvent) => e.key === 'Control' && setCtrl(false);
+    const off = () => setCtrl(false);
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', off);
+    };
+  }, []);
+
+  // 打開時把焦點從編輯器拿過來（不然 Esc 會先被編輯器用掉、打的字會跑進劇本），關掉時還回去
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    rootRef.current?.focus();
+    return () => prev?.focus?.();
+  }, []);
 
   useEscape(onClose);
   useKeys(
@@ -129,7 +176,7 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
   const name = step?.kind === 'line' ? nameOf(step) : '';
   // 放在 body 底下：編輯器面板（dockview）自己是一層，放在裡面會被側邊欄的框線蓋過去
   return createPortal(
-    <div className="script-preview" onMouseDown={(e) => e.preventDefault()}>
+    <div ref={rootRef} tabIndex={-1} className="script-preview" onMouseDown={(e) => e.preventDefault()}>
       <div className="script-preview-stage" style={{ fontFamily: font }} onClick={next}>
         {scene.bg?.image && <div className="script-preview-bg" style={{ backgroundImage: `url("${imageSrc(scene.bg.image)}")` }} />}
         {sprites.map(
@@ -197,7 +244,7 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
             <div className="script-preview-box">
               {name && <div className="script-preview-name">{name}</div>}
               <div className="script-preview-text">
-                {renderUnits(step.units, shown)}
+                {renderUnits(step.units, skipping ? total : shown)}
                 {!typing && <span className="script-preview-more">▼</span>}
               </div>
             </div>
@@ -206,13 +253,19 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
       </div>
       <div className="script-preview-bar" onClick={(e) => e.stopPropagation()}>
         <span className="script-preview-pos">{step ? `第 ${step.source + 1} 行（${index + 1} / ${steps.length}）` : `${steps.length} / ${steps.length}`}</span>
-        <span className="script-preview-hint">點一下／空白：下一行　←：上一行　Esc：關閉</span>
+        <span className="script-preview-hint">點一下／空白：下一行　←：上一行　按住 Ctrl：快進　Esc：結束</span>
+        <span className="script-preview-speed">
+          <button type="button" className={auto ? 'on' : ''} onClick={() => setAuto(!auto)} data-tip="自動播放：打完字停一下就換下一行">AUTO</button>
+          <button type="button" className={skipping ? 'on' : ''} onClick={() => setSkipOn(!skipOn)} data-tip="快進：整行直接出來、很快換下一行（按住 Ctrl 也可以）">快進</button>
+        </span>
         <span className="script-preview-speed">
           {SPEEDS.map((s) => (
             <button key={s.id} type="button" className={speed === s.id ? 'on' : ''} onClick={() => pickSpeed(s.id)}>{s.label}</button>
           ))}
         </span>
-        <button type="button" className="icon-btn" data-tip="關閉（Esc）" onClick={onClose}><Icon icon="close" /></button>
+        <span className="script-preview-speed">
+          <button type="button" data-tip="Esc" onClick={onClose}>結束</button>
+        </span>
       </div>
     </div>,
     document.body,
