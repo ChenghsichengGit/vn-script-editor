@@ -7,6 +7,7 @@ import type { FileOps, FolderOps } from '../app/treeOps';
 import { Card, CardOps, CardSectionId, ItemOrder, Schemas, SectionId, compareZh, folderOrderKey, orderEntries, parseCardTab } from '../model';
 import { COMMANDS_ID, sectionDef, sectionMeta } from '../sections';
 import { cardsToHtml, htmlFileName } from '../exportHtml';
+import { scriptsToHtml } from '../exportScript';
 import { errorText } from '../hooks';
 import { useSettings } from '../settings';
 import type { SceneInfo } from '../scene';
@@ -60,6 +61,7 @@ let dragItem: { section: SectionId; items: MoveItem[] } | null = null;
 
 export interface TreeProps {
   files: Record<string, { name: string; folder: string }>;
+  contents: Record<string, string>; // 劇本現在的內容（含還沒存的），輸出用
   fileOps: FileOps;
   folders: Record<SectionId, string[]>;
   folderOps: FolderOps;
@@ -558,9 +560,33 @@ export default function SectionPanel(props: Props) {
       void notify(`輸出成 HTML 失敗：${errorText(e)}`);
     }
   };
-  // 「輸出 ▸」子選單：之後其他格式也加在這裡
-  const exportItem = (label: string, list: () => Card[], title: string): ContextMenuItem[] =>
-    isFiles ? [] : [{ label: '輸出', children: [{ label, onClick: () => void exportHtml(list(), title) }] }];
+  // ───── 輸出成 HTML（劇本）：照樹上的順序 ─────
+  const filesInTree = (folder: string): string[] => {
+    const out: string[] = [];
+    const walk = (f: string) => {
+      for (const e of entriesIn(f)) {
+        if (e.kind === 'folder') walk(e.folder);
+        else if (Array.isArray(e.item)) out.push(e.item[0]);
+      }
+    };
+    walk(folder);
+    return out;
+  };
+  const exportScripts = async (ids: string[], title: string) => {
+    if (!ids.length) return void notify('沒有可以輸出的劇本。');
+    try {
+      const scripts = ids.map((fid) => ({ name: props.files[fid].name, folder: props.files[fid].folder, text: props.contents[fid] ?? '' }));
+      const html = scriptsToHtml({ title, scripts, font: settings.scriptFontFamily, color: sectionDef(id)?.color });
+      await window.api.exportSaveText(htmlFileName(title), html);
+    } catch (e) {
+      void notify(`輸出成 HTML 失敗：${errorText(e)}`);
+    }
+  };
+  // 「輸出 ▸」子選單：之後其他格式也加在這裡；劇本區塊用 fileList（沒給 = 劇本區塊不顯示）
+  const exportItem = (label: string, list: () => Card[], title: string, fileList?: () => string[]): ContextMenuItem[] =>
+    isFiles && !fileList
+      ? []
+      : [{ label: '輸出', children: [{ label, onClick: () => void (isFiles ? exportScripts(fileList!(), title) : exportHtml(list(), title)) }] }];
   const revealItem = (row: Row): ContextMenuItem[] =>
     searching
       ? [
@@ -583,7 +609,7 @@ export default function SectionPanel(props: Props) {
         SEP,
         ...(isFiles ? [] : [{ label: bulk ? '全部收起欄位' : '全部展開欄位', onClick: toggleBulk }, { label: '欄位設定…', onClick: () => props.onEditSchema(cardSection) }]),
         SEP,
-        ...exportItem(`輸出成 HTML…（全部${meta.title}）`, () => cardsInTree(''), meta.title),
+        ...exportItem(`輸出成 HTML…（全部${meta.title}）`, () => cardsInTree(''), meta.title, () => filesInTree('')),
         SEP,
         sortItem(''),
       ];
@@ -596,6 +622,7 @@ export default function SectionPanel(props: Props) {
         SEP,
         copyName(file?.name ?? ''),
         ...flat,
+        ...(file ? exportItem('輸出成 HTML…', () => [], file.name.replace(/\.vns$/i, ''), () => [t.id]) : []),
         SEP,
         { label: '重新命名', onClick: () => setEditing({ mode: 'rename', kind: 'file', id: t.id }) },
         sortItem(file?.folder ?? ''),
@@ -627,7 +654,7 @@ export default function SectionPanel(props: Props) {
       { label: '全部展開（底下所有層）', onClick: () => setOpenDeep(t.folder, true) },
       { label: '全部收起（底下所有層）', onClick: () => setOpenDeep(t.folder, false) },
       SEP,
-      ...exportItem('輸出成 HTML…（這個資料夾）', () => cardsInTree(t.folder), folderBase(t.folder)),
+      ...exportItem('輸出成 HTML…（這個資料夾）', () => cardsInTree(t.folder), folderBase(t.folder), () => filesInTree(t.folder)),
       SEP,
       { label: '重新命名', onClick: () => setEditing({ mode: 'rename', kind: 'folder', section: t.section, folder: t.folder }) },
       sortItem(t.folder),
@@ -651,8 +678,14 @@ export default function SectionPanel(props: Props) {
         }
         return out;
       };
+      // 劇本：選到的劇本和資料夾裡所有的劇本
+      const pickedFiles = () => {
+        const out: string[] = [];
+        for (const it of items) for (const f of it.kind === 'folder' ? filesInTree(it.folder) : it.kind === 'file' ? [it.id] : []) if (!out.includes(f)) out.push(f);
+        return out;
+      };
       return openMenu(e, [
-        ...exportItem(`輸出成 HTML…（選到的 ${items.length} 個）`, picked, `${meta.title}（${items.length} 個）`),
+        ...exportItem(`輸出成 HTML…（選到的 ${items.length} 個）`, picked, `${meta.title}（${items.length} 個）`, pickedFiles),
         SEP,
         copyName(names.join('\n')),
         SEP,

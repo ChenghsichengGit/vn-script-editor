@@ -1656,6 +1656,7 @@ exports[`指令卡欄位 > previewEffects 4`] = `
       "pos": "center",
       "value": "一般",
       "who": "momoka",
+      "whoName": "桃花",
     },
     {
       "kind": "speak",
@@ -1696,6 +1697,7 @@ exports[`指令卡欄位 > previewEffects 8`] = `
       "pos": "left",
       "value": "一般",
       "who": "saki",
+      "whoName": "紗季",
     },
     {
       "kind": "speak",
@@ -1722,6 +1724,7 @@ exports[`指令卡欄位 > previewEffects 10`] = `
       "pos": "right",
       "value": "微笑",
       "who": "momoka",
+      "whoName": "桃花",
     },
     {
       "kind": "speak",
@@ -1817,6 +1820,7 @@ exports[`指令卡欄位 > previewEffects 21`] = `
       "pos": "center",
       "value": "哭",
       "who": "momoka",
+      "whoName": "桃花",
     },
     {
       "kind": "speak",
@@ -1861,6 +1865,7 @@ exports[`指令卡欄位 > previewEffects 24`] = `
       "pos": "center",
       "value": "一般",
       "who": "momoka",
+      "whoName": "桃花",
     },
     {
       "kind": "speak",

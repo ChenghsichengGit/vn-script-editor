@@ -867,6 +867,7 @@ export default function App() {
   };
   const treeProps = {
     files,
+    contents,
     fileOps,
     folders,
     folderOps,

@@ -22,6 +22,7 @@ import {
   paramHint,
 } from '../scriptLanguage';
 import { SCRIPT, cards, loadFixture } from './fixtures';
+import { scriptsToHtml } from '../exportScript';
 import { NARRATOR_COLOR, Step, boxHistory, nameOf, previewSteps, speakerColors } from '../script/previewModel';
 
 beforeAll(loadFixture);
@@ -149,6 +150,13 @@ describe('預覽', () => {
     expect(boxHistory(steps, 5, 'keep', 3)).toEqual([4, 3]);
     expect(boxHistory(steps, 5, 'keep', 2)).toEqual([4]);
     expect(boxHistory(steps, 7, 'keep', 4)).toEqual([]);
+  });
+  it('劇本輸出 HTML：名字一欄（連續同一人只標一次）、指令翻成說明、標音、+ 行換行', () => {
+    const html = scriptsToHtml({ title: 't', scripts: [{ name: 'a.vns', folder: '', text: '@bg 咖啡廳\n#name momoka\n{早安|おはよう}\n+今天也\n二\n@wait 1.5\n三' }], font: '' });
+    expect(html).toContain('（背景：咖啡廳）');
+    expect(html).toContain('（等待秒數：1.5）');
+    expect(html).toContain('<ruby>早安<rt>おはよう</rt></ruby><br>今天也');
+    expect(html.match(/<div class="who">桃花<\/div>/g)).toHaveLength(2); // 開頭一次、隔著 @wait 後再一次
   });
   it('說話者顏色照第一次出場的順序，旁白固定', () => {
     const colors = speakerColors(previewSteps('B：一\nA：二\n旁白\nB：三').steps);

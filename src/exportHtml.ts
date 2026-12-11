@@ -22,7 +22,7 @@ const ACCENTS: Record<string, string> = {
 };
 const SHORT = 24; // 這麼短（而且只有一行）的欄位放在名稱旁邊的小方塊
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const RUBY = /\{([^{}|\n]+)\|([^{}\n]+)\}/g;
 const plain = (s: string) => s.replace(RUBY, '$1');
 // 欄位文字：標音、[文字](網址)、直接寫的網址
@@ -141,13 +141,21 @@ export interface ExportOptions {
   font: string; // 設定的「內容字型」（空白 = 預設）
 }
 
-export async function cardsToHtml({ title, section, schema, cards, font }: ExportOptions): Promise<string> {
-  const accent = ACCENTS[section.color ?? ''] ?? ACCENTS.purple;
+// 區塊顏色 → 輸出用的主色
+export const accentOf = (color?: string) => ACCENTS[color ?? ''] ?? ACCENTS.purple;
+// 內容字型：網路字型要的 <link>，和 CSS 的 font-family
+export function fontHead(font: string) {
   const web = findFont(font);
   const fontLink = web?.web
     ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${encodeURIComponent(web.family).replace(/%20/g, '+')}&display=swap">`
     : '';
   const family = `${font ? `${font}, ` : ''}"Microsoft JhengHei", "微軟正黑體", "Noto Sans TC", sans-serif`;
+  return { fontLink, family };
+}
+
+export async function cardsToHtml({ title, section, schema, cards, font }: ExportOptions): Promise<string> {
+  const accent = accentOf(section.color);
+  const { fontLink, family } = fontHead(font);
   const parts = cards.map((card, i) => ({ card, anchor: `card-${i + 1}` }));
   const sheets = [];
   for (const p of parts) sheets.push(await cardHtml(p, section, schema));

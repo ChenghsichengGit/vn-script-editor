@@ -60,8 +60,8 @@ export type PreviewEffect =
   | { kind: 'bg' | 'cg'; value: string; image?: string } // image：資源的路徑（找不到圖 = 沒有）
   | { kind: 'bg-off' | 'cg-off' }
   // 立繪：who = 角色（沒選角色參數 = 用圖片分辨）；沒寫的（圖片、位置）維持原樣
-  | { kind: 'sprite'; who?: string; value?: string; image?: string; pos?: SpritePos }
-  | { kind: 'sprite-off'; who?: string; value?: string; pos?: SpritePos } // 都沒有 = 全部拿掉
+  | { kind: 'sprite'; who?: string; whoName?: string; value?: string; image?: string; pos?: SpritePos } // whoName：角色給人看的名稱（設定卡名稱），輸出用
+  | { kind: 'sprite-off'; who?: string; whoName?: string; value?: string; pos?: SpritePos } // 都沒有 = 全部拿掉
   | { kind: 'speak'; who: string } // who 空的 = 沒有人在說話
   | { kind: 'name'; value: string; name: string }; // name：顯示的名字（設定卡的名稱）；空的 = 清掉名字
 const isOff = (v: string) => /^(none|off|關閉)$/i.test(v);
@@ -108,11 +108,13 @@ export function previewEffects(text: string): PreviewEffect[] {
     const removing = !!r.off && words.some((w) => w === r.off || w.startsWith(`${r.off}:`)); // 劇本寫了「拿掉」的選項（out、out:fade）
     if (r.kind === 'sprite') {
       const who = r.who ? valueOf(r.who) : undefined;
+      const whoName = who !== undefined && r.who ? (paramValues.get(r.who) ?? []).find((v) => v.value === who && v.title)?.title : undefined;
+      const named = { ...(who !== undefined && { who }), ...(whoName && { whoName }) };
       const posWord = r.pos ? valueOf(r.pos) : undefined;
       const pos = posWord !== undefined ? spritePos(posWord) : undefined;
-      if (removing || (value !== undefined && isOff(value))) out.push({ kind: 'sprite-off', ...(who !== undefined && { who }), ...(value !== undefined && !isOff(value) && { value }), ...(pos && { pos }) });
+      if (removing || (value !== undefined && isOff(value))) out.push({ kind: 'sprite-off', ...named, ...(value !== undefined && !isOff(value) && { value }), ...(pos && { pos }) });
       else if (who !== undefined || value !== undefined)
-        out.push({ kind: 'sprite', ...(who !== undefined && { who }), ...(value !== undefined && param && { value, image: previewImage(u, words, param, value) }), ...(pos && { pos }) });
+        out.push({ kind: 'sprite', ...named, ...(value !== undefined && param && { value, image: previewImage(u, words, param, value) }), ...(pos && { pos }) });
       continue;
     }
     if (removing) {
