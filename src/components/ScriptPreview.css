@@ -113,14 +113,12 @@
 .script-preview-state-row { display: flex; gap: 8px; padding: 2px 0; font-family: 'Cascadia Code', Consolas, monospace; }
 .script-preview-state-row .name { flex: none; color: #c3a6ff; }
 .script-preview-state-row .args { min-width: 0; overflow-wrap: anywhere; color: rgba(255, 255, 255, 0.85); }
-/* 指令那一步：在對話框裡用等寬灰字 */
-.script-preview-cmd { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.8em; color: rgba(255, 255, 255, 0.55); white-space: pre-wrap; word-break: break-word; }
-.script-preview-cmd.bad { color: #ff8080; }
-.script-preview-cmd .why { font-family: var(--ui-font, sans-serif); font-size: 0.8em; }
+/* 指令那一步：列在對話框上方，字大一點、亮一點 */
+.script-preview-cmds.current { font-size: 14px; color: rgba(255, 255, 255, 0.85); border-left-color: #7aa2ff; }
+.script-preview-cmds.current .bad { color: #ff8080; }
 .script-preview-box {
   position: relative;
   width: min(960px, 100%);
-  min-height: 9em;
   padding: 1.4em 1.6em 1.6em;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
@@ -144,7 +142,14 @@
 }
 .script-preview-text { white-space: pre-wrap; word-break: break-word; }
 /* 對話框疊舊台詞：現在這句在最上面，舊的往下移、越下面越小越淡（大小和透明度由程式給）；太多就把最下面的切掉 */
-.script-preview-lines { display: flex; flex-direction: column; max-height: 55vh; overflow: hidden; }
+/*   對話框固定高度（約 5 行字），放不下的從底部淡出切掉 */
+.script-preview-lines {
+  display: flex;
+  flex-direction: column;
+  height: 10em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent);
+}
 .script-preview-lines .script-preview-text { transition: font-size 0.3s ease, opacity 0.3s ease; }
 .script-preview-lines .script-preview-text.old { line-height: 1.7; margin-top: 0.3em; }
 .script-preview-lines > :first-child + .old { margin-top: 0.6em; }

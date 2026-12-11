@@ -1,6 +1,6 @@
 // 劇本的簡易預覽（偵錯用）：一次出一行，打字機效果；跳過註解
 //   名字：台詞 → 上面顯示名字；沒有「：」= 旁白；= 標題 → 置中顯示
-//   指令行（@bgm…）自己一步，用灰字顯示在對話框裡；# 標籤列在下一句的對話框上面；右邊是目前狀態
+//   指令行（@bgm…）自己一步，列在對話框上方（框裡留著上一句）；# 標籤列在下一句的對話框上面；右邊是目前狀態
 //   點一下／空白／Enter：還在打就整行出來，打完了就下一行；← / Backspace：上一行；Esc：關掉
 //   AUTO：打完字停一下自動下一行；快進（按鈕或按住 Ctrl）：整行直接出來、很快換下一行；到劇本結束都會停
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -122,7 +122,14 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
       /* 存不了就只有這次有效 */
     }
   };
-  const history = useMemo(() => boxHistory(steps, index, box.mode, box.keep), [steps, index, box]);
+  // 對話框裡顯示哪一句：指令那一步列在對話框上方，框裡留著上一句台詞（中間隔著標題就沒有）
+  const lineAt = useMemo(() => {
+    if (steps[index]?.kind !== 'cmd') return index;
+    for (let i = index - 1; i >= 0; i--) if (steps[i].kind !== 'cmd') return steps[i].kind === 'line' ? i : -1;
+    return -1;
+  }, [steps, index]);
+  const boxLine = steps[lineAt]?.kind === 'line' ? (steps[lineAt] as Extract<Step, { kind: 'line' }>) : undefined;
+  const history = useMemo(() => (lineAt < 0 ? [] : boxHistory(steps, lineAt, box.mode, box.keep)), [steps, lineAt, box]);
   const colors = useMemo(() => speakerColors(steps), [steps]);
   const bars = box.mode === 'keep';
   const colorOf = (s: Step) => (s.kind === 'line' ? colors.get(nameOf(s)) : undefined);
@@ -203,7 +210,8 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
     ...sprites.map((v) => !v.image && `立繪（${POS_LABEL[v.pos]}）：${v.value ?? v.key}`),
     scene.cg && !scene.cg.image && `CG：${scene.cg.value}`,
   ].filter(Boolean) as string[];
-  const name = step?.kind === 'line' ? nameOf(step) : '';
+  const name = boxLine ? nameOf(boxLine) : '';
+  const isCmd = step?.kind === 'cmd';
   // 放在 body 底下：編輯器面板（dockview）自己是一層，放在裡面會被側邊欄的框線蓋過去
   return createPortal(
     <div ref={rootRef} tabIndex={-1} className="script-preview" onMouseDown={(e) => e.preventDefault()}>
@@ -248,12 +256,14 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
             ))}
         </div>
         <div className="script-preview-bottom">
-          {cmds.length > 0 && (
-            <div className="script-preview-cmds">
-              {cmds.map((c, i) => (
+          {/* 對話框上方：這一句前面的標籤；指令那一步 = 那個指令（亮一點，▼ 表示停在這裡） */}
+          {(isCmd || cmds.length > 0) && (
+            <div className={`script-preview-cmds${isCmd ? ' current' : ''}`}>
+              {(step?.kind === 'cmd' ? [step.cmd] : cmds).map((c, i) => (
                 <div key={i} className={c.problem ? 'bad' : ''} data-tip={`第 ${c.source + 1} 行`}>
                   {c.text}
                   {c.problem && <span className="why">　← {c.problem}</span>}
+                  {isCmd && <span className="script-preview-more">▼</span>}
                 </div>
               ))}
             </div>
@@ -267,16 +277,10 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
               {name && <div className="script-preview-name">{name}</div>}
               {/* 現在這一步在最上面，舊台詞往下疊（key = 第幾步，往下移時才有縮小變淡的動畫） */}
               <div className={`script-preview-lines${bars ? ' bars' : ''}`}>
-                {step.kind === 'cmd' ? (
-                  <div key={index} className={`script-preview-cmd${step.cmd.problem ? ' bad' : ''}`}>
-                    {step.cmd.text}
-                    {step.cmd.problem && <span className="why">　← {step.cmd.problem}</span>}
-                    <span className="script-preview-more">▼</span>
-                  </div>
-                ) : (
-                  <div key={index} className="script-preview-text" style={{ ...layerStyle(0), borderColor: bars ? colorOf(step) : undefined }}>
-                    {renderUnits(step.units, skipping ? total : shown)}
-                    {!typing && <span className="script-preview-more">▼</span>}
+                {boxLine && (
+                  <div key={lineAt} className="script-preview-text" style={{ ...layerStyle(0), borderColor: bars ? colorOf(boxLine) : undefined }}>
+                    {renderUnits(boxLine.units, lineAt === index ? (skipping ? total : shown) : boxLine.units.length)}
+                    {lineAt === index && !typing && <span className="script-preview-more">▼</span>}
                   </div>
                 )}
                 {history.map((i, d) => {
