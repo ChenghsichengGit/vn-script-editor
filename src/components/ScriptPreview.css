@@ -10,10 +10,24 @@
   user-select: none;
   outline: none; /* 打開時拿了焦點（Esc 才不會被後面的編輯器用掉） */
 }
-.script-preview-stage {
-  position: relative;
+/* 外框：佔滿工具列以外的地方，裡面的 16:9 畫面置中，多的留黑邊 */
+.script-preview-frame {
   flex: 1;
   min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  background: #000;
+  cursor: pointer;
+}
+/* 遊戲畫面固定 16:9；裡面的字用 cqh（畫面高的 %），視窗大小變了比例不變 */
+.script-preview-stage {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  height: min(100cqh, 100cqw * 9 / 16);
+  container-type: size;
+  background: rgba(8, 9, 12, 0.96);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -58,11 +72,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding: 56px 40px 36px;
+  padding: 7cqh 3cqw 4cqh;
 }
 /* 這一句之前的標籤：小字、半透明底，壓在背景上也看得清楚 */
 .script-preview-cmds {
-  width: min(960px, 100%);
+  width: 80%;
   margin-bottom: 22px;
   padding: 4px 12px;
   border-left: 2px solid rgba(255, 255, 255, 0.25);
@@ -118,14 +132,14 @@
 .script-preview-cmds.current .bad { color: #ff8080; }
 .script-preview-box {
   position: relative;
-  width: min(960px, 100%);
-  padding: 1.4em 1.6em 1.6em;
+  width: 80%;
+  padding: 1em 1.4em 1.2em;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
   background: rgba(16, 18, 26, 0.82);
   backdrop-filter: blur(8px);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
-  font-size: 20px;
+  font-size: 2.8cqh; /* 720p 約 20px、1080p 約 30px */
   line-height: 2;
 }
 .script-preview-name {
@@ -142,11 +156,11 @@
 }
 .script-preview-text { white-space: pre-wrap; word-break: break-word; }
 /* 對話框疊舊台詞：現在這句在最上面，舊的往下移、越下面越小越淡（大小和透明度由程式給）；太多就把最下面的切掉 */
-/*   對話框固定高度（約 5 行字），放不下的從底部淡出切掉 */
+/*   對話框固定高度（約 3 行字），放不下的從底部淡出切掉 */
 .script-preview-lines {
   display: flex;
   flex-direction: column;
-  height: 10em;
+  height: 6em;
   overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent);
 }
@@ -164,13 +178,13 @@
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
   padding: 0 1em;
   text-align: center;
-  font-size: 34px;
+  font-size: 4.7cqh;
   font-weight: 600;
   letter-spacing: 0.08em;
 }
-.script-preview-title.level-2 { font-size: 28px; }
-.script-preview-title.level-3 { font-size: 23px; }
-.script-preview-title.end { font-size: 18px; font-weight: normal; opacity: 0.6; }
+.script-preview-title.level-2 { font-size: 3.9cqh; }
+.script-preview-title.level-3 { font-size: 3.2cqh; }
+.script-preview-title.end { font-size: 2.5cqh; font-weight: normal; opacity: 0.6; }
 .script-preview-bar {
   flex: none;
   display: flex;

@@ -215,85 +215,88 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
   // 放在 body 底下：編輯器面板（dockview）自己是一層，放在裡面會被側邊欄的框線蓋過去
   return createPortal(
     <div ref={rootRef} tabIndex={-1} className="script-preview" onMouseDown={(e) => e.preventDefault()}>
-      <div className="script-preview-stage" style={{ fontFamily: font }} onClick={next}>
-        {scene.bg?.image && <div className="script-preview-bg" style={{ backgroundImage: `url("${imageSrc(scene.bg.image)}")` }} />}
-        {sprites.map(
-          (v) =>
-            v.image && (
-              <img
-                key={v.key}
-                className={`script-preview-sprite ${v.pos}`}
-                style={{ zIndex: 10 - v.layer, transform: `translateX(calc(-50% + ${v.shift}%)) scale(${v.scale})`, filter: v.bright < 1 ? `brightness(${v.bright})` : undefined }}
-                src={imageSrc(v.image)}
-                alt=""
-                data-tip={v.key}
-                draggable={false}
-              />
-            ),
-        )}
-        {scene.cg?.image && <img className="script-preview-cg" src={imageSrc(scene.cg.image)} alt="" draggable={false} />}
-        {missing.length > 0 && (
-          <div className="script-preview-missing" data-tip="指令卡「預覽」欄位用到的參數值找不到圖片">
-            {missing.map((m) => <div key={m}>{m}（沒有圖片）</div>)}
-          </div>
-        )}
-        <div className={`script-preview-state${stateOpen ? ' open' : ''}`} onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="script-preview-state-head" onClick={toggleState} data-tip={stateOpen ? '收起' : '展開目前狀態'}>
-            <Icon icon={stateOpen ? 'chevron-down' : 'chevron-right'} />
-            目前狀態
-            <span className="count">{state.length}</span>
-          </button>
-          {stateOpen &&
-            (state.length === 0 ? (
-              <div className="script-preview-state-empty">還沒有指令</div>
-            ) : (
-              state.map(([name, args]) => (
-                <div key={name} className="script-preview-state-row">
-                  <span className="name">{name}</span>
-                  <span className="args">{args || '（沒有參數）'}</span>
-                </div>
-              ))
-            ))}
-        </div>
-        <div className="script-preview-bottom">
-          {/* 對話框上方：這一句前面的標籤；指令那一步 = 那個指令（亮一點，▼ 表示停在這裡） */}
-          {(isCmd || cmds.length > 0) && (
-            <div className={`script-preview-cmds${isCmd ? ' current' : ''}`}>
-              {(step?.kind === 'cmd' ? [step.cmd] : cmds).map((c, i) => (
-                <div key={i} className={c.problem ? 'bad' : ''} data-tip={`第 ${c.source + 1} 行`}>
-                  {c.text}
-                  {c.problem && <span className="why">　← {c.problem}</span>}
-                  {isCmd && <span className="script-preview-more">▼</span>}
-                </div>
-              ))}
+      {/* 16:9 的遊戲畫面置中，多的地方留黑邊（點黑邊也是下一行） */}
+      <div className="script-preview-frame" onClick={next}>
+        <div className="script-preview-stage" style={{ fontFamily: font }}>
+          {scene.bg?.image && <div className="script-preview-bg" style={{ backgroundImage: `url("${imageSrc(scene.bg.image)}")` }} />}
+          {sprites.map(
+            (v) =>
+              v.image && (
+                <img
+                  key={v.key}
+                  className={`script-preview-sprite ${v.pos}`}
+                  style={{ zIndex: 10 - v.layer, transform: `translateX(calc(-50% + ${v.shift}%)) scale(${v.scale})`, filter: v.bright < 1 ? `brightness(${v.bright})` : undefined }}
+                  src={imageSrc(v.image)}
+                  alt=""
+                  data-tip={v.key}
+                  draggable={false}
+                />
+              ),
+          )}
+          {scene.cg?.image && <img className="script-preview-cg" src={imageSrc(scene.cg.image)} alt="" draggable={false} />}
+          {missing.length > 0 && (
+            <div className="script-preview-missing" data-tip="指令卡「預覽」欄位用到的參數值找不到圖片">
+              {missing.map((m) => <div key={m}>{m}（沒有圖片）</div>)}
             </div>
           )}
-          {!step ? (
-            <div className="script-preview-title end">（劇本結束）</div>
-          ) : step.kind === 'title' ? (
-            <div className={`script-preview-title level-${step.level}`}>{step.text}</div>
-          ) : (
-            <div className="script-preview-box">
-              {name && <div className="script-preview-name">{name}</div>}
-              {/* 現在這一步在最上面，舊台詞往下疊（key = 第幾步，往下移時才有縮小變淡的動畫） */}
-              <div className={`script-preview-lines${bars ? ' bars' : ''}`}>
-                {boxLine && (
-                  <div key={lineAt} className="script-preview-text" style={{ ...layerStyle(0), borderColor: bars ? colorOf(boxLine) : undefined }}>
-                    {renderUnits(boxLine.units, lineAt === index ? (skipping ? total : shown) : boxLine.units.length)}
-                    {lineAt === index && !typing && <span className="script-preview-more">▼</span>}
+          <div className={`script-preview-state${stateOpen ? ' open' : ''}`} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="script-preview-state-head" onClick={toggleState} data-tip={stateOpen ? '收起' : '展開目前狀態'}>
+              <Icon icon={stateOpen ? 'chevron-down' : 'chevron-right'} />
+              目前狀態
+              <span className="count">{state.length}</span>
+            </button>
+            {stateOpen &&
+              (state.length === 0 ? (
+                <div className="script-preview-state-empty">還沒有指令</div>
+              ) : (
+                state.map(([name, args]) => (
+                  <div key={name} className="script-preview-state-row">
+                    <span className="name">{name}</span>
+                    <span className="args">{args || '（沒有參數）'}</span>
                   </div>
-                )}
-                {history.map((i, d) => {
-                  const old = steps[i] as Extract<Step, { kind: 'line' }>;
-                  return (
-                    <div key={i} className="script-preview-text old" style={{ ...layerStyle(d + 1), borderColor: bars ? colorOf(old) : undefined }}>
-                      {renderUnits(old.units, old.units.length)}
-                    </div>
-                  );
-                })}
+                ))
+              ))}
+          </div>
+          <div className="script-preview-bottom">
+            {/* 對話框上方：這一句前面的標籤；指令那一步 = 那個指令（亮一點，▼ 表示停在這裡） */}
+            {(isCmd || cmds.length > 0) && (
+              <div className={`script-preview-cmds${isCmd ? ' current' : ''}`}>
+                {(step?.kind === 'cmd' ? [step.cmd] : cmds).map((c, i) => (
+                  <div key={i} className={c.problem ? 'bad' : ''} data-tip={`第 ${c.source + 1} 行`}>
+                    {c.text}
+                    {c.problem && <span className="why">　← {c.problem}</span>}
+                    {isCmd && <span className="script-preview-more">▼</span>}
+                  </div>
+                ))}
               </div>
-            </div>
-          )}
+            )}
+            {!step ? (
+              <div className="script-preview-title end">（劇本結束）</div>
+            ) : step.kind === 'title' ? (
+              <div className={`script-preview-title level-${step.level}`}>{step.text}</div>
+            ) : (
+              <div className="script-preview-box">
+                {name && <div className="script-preview-name">{name}</div>}
+                {/* 現在這一步在最上面，舊台詞往下疊（key = 第幾步，往下移時才有縮小變淡的動畫） */}
+                <div className={`script-preview-lines${bars ? ' bars' : ''}`}>
+                  {boxLine && (
+                    <div key={lineAt} className="script-preview-text" style={{ ...layerStyle(0), borderColor: bars ? colorOf(boxLine) : undefined }}>
+                      {renderUnits(boxLine.units, lineAt === index ? (skipping ? total : shown) : boxLine.units.length)}
+                      {lineAt === index && !typing && <span className="script-preview-more">▼</span>}
+                    </div>
+                  )}
+                  {history.map((i, d) => {
+                    const old = steps[i] as Extract<Step, { kind: 'line' }>;
+                    return (
+                      <div key={i} className="script-preview-text old" style={{ ...layerStyle(d + 1), borderColor: bars ? colorOf(old) : undefined }}>
+                        {renderUnits(old.units, old.units.length)}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <div className="script-preview-bar" onClick={(e) => e.stopPropagation()}>
