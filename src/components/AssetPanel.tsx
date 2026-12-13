@@ -7,7 +7,7 @@ import type { SectionId } from '../model';
 import { sectionMeta } from '../sections';
 import {
   ASSET_DIR, ASSET_DRAG_TYPE, Asset, AssetPlace, confirmDetach, detachAssetFile, folderNote, placeTitles, setFolderNote, addAssetFiles, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
-  openAsset, placeRel, removeAsset, renameAsset, requestAssetNameFocus, splitExt, useOpenAsset,
+  openAsset, placeRel, prepareAssetMoves, removeAsset, renameAsset, requestAssetNameFocus, splitExt, useOpenAsset,
 } from '../assets';
 import { imageSrc } from '../images';
 import { folderBase, joinPath, parentFolder } from '../paths';
@@ -309,6 +309,8 @@ export default function AssetPanel(props: Props) {
   const move = async (rels: string[], to: AssetPlace) => {
     const dest = placeRel(to);
     const errors: string[] = [];
+    const follow = prepareAssetMoves(rels.map((rel) => [rel, `${dest}/${folderBase(rel)}`])); // 搬完再問要不要換掉劇本裡的舊名稱
+    const moved: string[] = [];
     for (const rel of rels) {
       if (parentFolder(rel) === dest) continue;
       if (rel.split('/').length === 2) {
@@ -327,6 +329,7 @@ export default function AssetPanel(props: Props) {
         if (!assetAt(rel)?.missing) await window.api.rename(abs(rel), abs(`${dest}/${folderBase(rel)}`)); // 還沒有檔案的只搬記錄
         moveAssetInfo(rel, `${dest}/${folderBase(rel)}`);
         assetMoved(rel, `${dest}/${folderBase(rel)}`);
+        moved.push(rel);
       } catch (e) {
         errors.push(`${folderBase(rel)}：${errorText(e)}`);
       }
@@ -335,6 +338,7 @@ export default function AssetPanel(props: Props) {
     nav.clear();
     done();
     if (errors.length) void notify(`有項目沒有搬移：\n${errors.join('\n')}`);
+    follow(moved);
   };
 
   // ───── 選取、展開、打開 ─────

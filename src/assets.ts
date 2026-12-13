@@ -284,8 +284,9 @@ export function fieldImagePath(value: string) {
 }
 
 // App 提供的動作：打開資源視窗前（關掉卡片的放大檢視）、重新讀資料夾
-type AssetActions = { beforeOpen: () => void; rescan: () => void };
-let actions: AssetActions = { beforeOpen: () => undefined, rescan: () => undefined };
+// prepareRenames：改名／搬移「之前」呼叫（劇本資料還是舊的，才找得到用到舊名稱的地方）；回傳的函式在搬完之後呼叫，只給成功的那些
+type AssetActions = { beforeOpen: () => void; rescan: () => void; prepareRenames: (plan: RenamePlan) => (done: RenamePlan) => void };
+let actions: AssetActions = { beforeOpen: () => undefined, rescan: () => undefined, prepareRenames: () => () => undefined };
 export const setAssetActions = (a: AssetActions) => void ((actions = a), keepForHmr());
 export const rescanAssetFolder = () => actions.rescan();
 
@@ -307,6 +308,59 @@ export const closeAsset = () => setOpenPath(null);
 // 改名或搬移：開著的視窗跟著換到新路徑
 export function assetMoved(from: string, to: string) {
   if (openPath && (openPath === from || openPath.startsWith(`${from}/`))) setOpenPath(to + openPath.slice(from.length));
+}
+
+// 改名／搬移後寫入名稱會變的資源：劇本、設定卡裡用到舊名稱的地方要跟著換
+//   from/to = 寫入的名稱；fromLabel/toLabel = 檔名（路徑參數只寫檔名，例如 @show 桃花 一般）
+//   同名（重複）的資源不算：劇本裡分不出寫的是哪一個
+export interface AssetRename {
+  path: string;
+  from: string;
+  to: string;
+  fromLabel: string;
+  toLabel: string;
+}
+// 類別資料夾改名（資源/立繪 → 資源/角色立繪）：類別名稱就是參數名稱，指令卡裡的 [立繪]、資源/立繪/… 也要換
+export interface CategoryRename {
+  path: string; // 改名前的類別資料夾（資源/立繪）
+  from: string;
+  to: string;
+}
+export type RenamePlan = { assets: AssetRename[]; categories: CategoryRename[] };
+const inside = (path: string, rel: string) => path === rel || path.startsWith(`${rel}/`);
+export function categoryRenames(moves: [string, string][]): CategoryRename[] {
+  return moves.flatMap(([from, to]) => {
+    const a = from.split('/');
+    const b = to.split('/');
+    return a.length === 2 && b.length === 2 && a[0] === ASSET_DIR && b[0] === ASSET_DIR && a[1] !== b[1] ? [{ path: from, from: a[1], to: b[1] }] : [];
+  });
+}
+export function assetRenames(moves: [string, string][]): AssetRename[] {
+  const out: AssetRename[] = [];
+  for (const [from, to] of moves) {
+    for (const c of merged.categories)
+      for (const a of c.assets) {
+        if (a.duplicate || !inside(a.path, from)) continue;
+        const parts = (to + a.path.slice(from.length)).split('/');
+        if (parts.length < 3 || parts[0] !== ASSET_DIR) continue;
+        const file = parts[parts.length - 1];
+        const name = assetName(parts[1], parts.slice(2, -1).join('/'), file);
+        const label = a.missing ? file : splitExt(file)[0];
+        if (name !== a.name || label !== a.label) out.push({ path: a.path, from: a.name, to: name, fromLabel: a.label, toLabel: label });
+      }
+  }
+  return out;
+}
+// 搬之前呼叫：回傳的函式在搬完之後呼叫，給成功搬走的路徑（搬移前的）
+export function prepareAssetMoves(moves: [string, string][]): (done: string[]) => void {
+  const plan: RenamePlan = { assets: assetRenames(moves), categories: categoryRenames(moves) };
+  if (!plan.assets.length && !plan.categories.length) return () => undefined;
+  const finish = actions.prepareRenames(plan);
+  return (done) => {
+    const ok = (r: { path: string }) => done.some((d) => inside(r.path, d));
+    const kept: RenamePlan = { assets: plan.assets.filter(ok), categories: plan.categories.filter(ok) };
+    if (kept.assets.length || kept.categories.length) finish(kept);
+  };
 }
 
 // 打開視窗時要不要直接選取檔名欄（先給檔案、之後再取名）
@@ -457,11 +511,14 @@ export async function renameAsset(rel: string, name: string): Promise<string | n
   }
   if (asset?.missing) {
     // 還沒有檔案：只改資源.json 裡的記錄
+    const follow = prepareAssetMoves([[rel, target]]);
     moveAssetInfo(rel, target);
     assetMoved(rel, target);
+    follow([rel]);
     return null;
   }
   if (name.toLowerCase() !== base.toLowerCase() && (await window.api.exists(abs(target)))) return '已經有同名的檔案或資料夾';
+  const follow = prepareAssetMoves([[rel, target]]);
   try {
     await window.api.rename(abs(rel), abs(target));
   } catch (e) {
@@ -470,6 +527,7 @@ export async function renameAsset(rel: string, name: string): Promise<string | n
   moveAssetInfo(rel, target);
   assetMoved(rel, target);
   rescanAssetFolder();
+  follow([rel]);
   return null;
 }
 

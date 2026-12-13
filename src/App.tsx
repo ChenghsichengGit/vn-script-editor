@@ -34,10 +34,11 @@ import { AI_GUIDE_NAME, buildAiGuide } from './aiGuide';
 import { buildProjectExport, exportFileName, scriptOrder } from './exportProject';
 import { FIXED_COMMAND_FIELDS, checkScript, displayNameFixes, migrateFormatField, paramValueSpots, setScriptData } from './scriptLanguage';
 import { revealInEditor } from './editorViews';
-import { SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
+import { COMMANDS_ID, SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
 import SectionsDialog from './components/SectionsDialog';
 import { removeUnusedImages, setImageRoot } from './images';
-import { flushAssetMeta, isAssetMetaPath, loadAssetMeta, resetAssets, scanAssets, setAssetActions, setScannedAssets, touchesAssets, useAssets } from './assets';
+import { applyFixes, RenameFix, renameCategoryInCard, renameNamesInText, scriptRenameFixes } from './assetRename';
+import { ASSET_DIR, RenamePlan, flushAssetMeta, isAssetMetaPath, loadAssetMeta, resetAssets, scanAssets, setAssetActions, setScannedAssets, touchesAssets, useAssets } from './assets';
 import { scriptPath } from './memories';
 import { setProgress } from './progress';
 import { SceneInfo, sceneItems } from './scene';
@@ -648,6 +649,7 @@ export default function App() {
         rescan: () => {
           if (assetRoot.current) void loadAssets(assetRoot.current);
         },
+        prepareRenames: (list) => prepareRenamesRef.current(list),
       }),
     [],
   );
@@ -783,6 +785,99 @@ export default function App() {
     setStatusNote,
   });
   const openSearchRef = useLatest(openSearch);
+  // 資源改名／搬移：搬之前先找出劇本裡用到的地方（劇本資料還是舊的），搬完再問要不要一起換（設定卡到時候再找）
+  const prepareRenames = (plan: RenamePlan) => {
+    const byPath = new Map(plan.assets.map((r) => [r.path, r]));
+    const { contents, files } = latest.current;
+    const scripts: { id: string; text: string; lines: { i: number; fixes: RenameFix[] }[] }[] = [];
+    for (const [id, text] of Object.entries(contents)) {
+      if (!files[id]?.name.toLowerCase().endsWith('.vns')) continue;
+      const lines = text.split('\n').flatMap((line, i) => {
+        const fixes = scriptRenameFixes(line, byPath);
+        return fixes.length ? [{ i, fixes }] : [];
+      });
+      if (lines.length) scripts.push({ id, text, lines });
+    }
+    return async ({ assets: done, categories }: RenamePlan) => {
+      const ok = new Set(done.map((r) => r.path));
+      const now = latest.current;
+      let count = 0;
+      const fileEdits: [string, string][] = [];
+      for (const s of scripts) {
+        if (now.contents[s.id] !== s.text) continue; // 這段時間內容改過了：對不上，不換
+        const lines = s.text.split('\n');
+        let n = 0;
+        for (const { i, fixes } of s.lines) {
+          const use = fixes.filter((f) => ok.has(f.path));
+          if (!use.length) continue;
+          lines[i] = applyFixes(lines[i], use);
+          n += use.length;
+        }
+        if (n) (count += n), fileEdits.push([s.id, lines.join('\n')]);
+      }
+      const cardEdits: { section: CardSectionId; id: string; patch: Partial<Card>; name?: string; n: number }[] = [];
+      let commandCards = 0;
+      for (const section of Object.keys(now.cards) as CardSectionId[]) {
+        for (const card of now.cards[section] ?? []) {
+          let n = 0;
+          let fields = card.fields.map((f) => {
+            const r = renameNamesInText(f.value, done);
+            n += r.count;
+            return r.count ? { ...f, value: r.text } : f;
+          });
+          const detail = renameNamesInText(card.detail, done);
+          n += detail.count;
+          let name: string | undefined;
+          // 類別改名：指令卡的參數名稱和資料夾路徑
+          if (categories.length && section === COMMANDS_ID) {
+            const r = renameCategoryInCard({ ...card, fields }, categories, ASSET_DIR);
+            if (r.count) {
+              commandCards++;
+              n += r.count;
+              fields = r.fields;
+              if (r.name !== card.name) name = r.name;
+            }
+          }
+          if (n) cardEdits.push({ section, id: card.id, patch: { fields, detail: detail.text }, name, n });
+        }
+      }
+      count += cardEdits.reduce((m, c) => m + c.n, 0);
+      const catNote = categories.map((c) => `「${c.from}」→「${c.to}」`).join('、');
+      if (!count) {
+        if (categories.length) setStatusNote(`類別 ${catNote} 改名了，沒有地方用到舊名稱`);
+        return;
+      }
+      const where = [fileEdits.length && `${fileEdits.length} 個劇本`, cardEdits.length && `${cardEdits.length} 張設定卡`].filter(Boolean).join('、');
+      const names = done.filter((r) => r.from !== r.to);
+      const what = categories.length
+        ? `類別 ${catNote} 改名了`
+        : names.length === 1
+          ? `「${names[0].from}」改名成「${names[0].to}」`
+          : `${names.length} 個資源改了名稱`;
+      const cmdNote = commandCards ? `\n其中 ${commandCards} 張指令卡的參數名稱（[${categories[0].from}]）和資料夾路徑也會一起改。` : '';
+      const question = `${what}，${where}裡有 ${count} 處用到舊名稱，要一起換成新名稱嗎？${cmdNote}\n\n開著的劇本可以用 Ctrl+Z 復原；沒開的劇本和設定卡不能復原。`;
+      if (!(await confirmAsk(question, { title: '資源改名', ok: '一起換', cancel: '不換' }))) return;
+      for (const [id, text] of fileEdits) {
+        setModelText(id, text);
+        markDirty(fileKey(id));
+      }
+      if (fileEdits.length) setContents((c) => ({ ...c, ...Object.fromEntries(fileEdits) }));
+      const failed: string[] = [];
+      for (const c of cardEdits) {
+        cardOps.update(c.section, c.id, c.patch);
+        if (c.name) {
+          const err = cardOps.rename(c.section, c.id, c.name);
+          if (err) failed.push(`${c.name}：${err}`);
+        }
+      }
+      // 設定卡區塊的欄位也可以設參數名稱（欄位設定裡的「參數」），那個不會自動改
+      const fieldParams = categories.filter((c) => Object.values(schemas).some((s) => s?.fields.some((f) => f.param === c.from)));
+      const paramNote = fieldParams.length ? `；欄位設定裡還有參數叫 ${fieldParams.map((c) => `[${c.from}]`).join('、')}，要自己改` : '';
+      setStatusNote(`已換掉 ${count} 處${paramNote}`);
+      if (failed.length) void notify(`有指令卡沒有改名：\n${failed.join('\n')}`);
+    };
+  };
+  const prepareRenamesRef = useLatest(prepareRenames);
   const tabLabel = (tabId: string) => {
     const ref = parseCardTab(tabId);
     if (!ref) return files[tabId]?.name ?? '';

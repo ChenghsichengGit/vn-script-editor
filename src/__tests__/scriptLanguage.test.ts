@@ -21,8 +21,10 @@ import {
   wordAfter,
   paramHint,
 } from '../scriptLanguage';
-import { SCRIPT, cards, loadFixture } from './fixtures';
+import { SCRIPT, card, cards, loadFixture } from './fixtures';
 import { scriptsToHtml } from '../exportScript';
+import { applyFixes, renameCategoryInCard, renameNamesInText, scriptRenameFixes } from '../assetRename';
+import type { AssetRename } from '../assets';
 import { NARRATOR_COLOR, Step, boxHistory, nameOf, previewSteps, speakerColors } from '../script/previewModel';
 
 beforeAll(loadFixture);
@@ -89,6 +91,38 @@ describe('名稱與晶片', () => {
   });
   it('missingHint', () => {
     for (const l of ['#show ', '#show momoka', '@fade default', '@wait', '@bg 咖啡廳']) expect([l, missingHint(l)]).toMatchSnapshot();
+  });
+});
+
+describe('資源改名跟著換', () => {
+  const r = (path: string, from: string, to: string, fromLabel: string, toLabel: string): AssetRename => ({ path, from, to, fromLabel, toLabel });
+  const bg = r('資源/背景/咖啡廳.png', '背景_咖啡廳', '背景_茶館', '咖啡廳', '茶館');
+  const face = r('資源/角色/momoka/表情/一般.png', '角色_momoka_表情_一般', '角色_momoka_表情_開心', '一般', '開心');
+  const byPath = new Map([bg, face].map((x) => [x.path, x]));
+  const fixed = (l: string) => applyFixes(l, scriptRenameFixes(l, byPath));
+  it('劇本：路徑參數只寫檔名', () => {
+    expect(fixed('@bg 咖啡廳 in:fade')).toBe('@bg 茶館 in:fade');
+    expect(fixed('#show momoka 一般 center')).toBe('#show momoka 開心 center');
+  });
+  it('劇本：別的資源、台詞裡剛好同名的不換', () => {
+    expect(fixed('#show saki 一般 left')).toBe('#show saki 一般 left');
+    expect(fixed('咖啡廳 一般')).toBe('咖啡廳 一般');
+    expect(fixed('@bg 街道')).toBe('@bg 街道');
+  });
+  it('設定卡：整個名稱當一個詞換', () => {
+    expect(renameNamesInText('[[背景_咖啡廳]] 背景:背景_咖啡廳\n背景_咖啡廳_夜 x背景_咖啡廳', [bg])).toEqual({ text: '[[背景_茶館]] 背景:背景_茶館\n背景_咖啡廳_夜 x背景_咖啡廳', count: 2 });
+    expect(renameNamesInText('背景_咖啡廳', [r('p', 'a', 'a', 'a', 'a')])).toEqual({ text: '背景_咖啡廳', count: 0 });
+  });
+  it('類別改名：指令卡的參數名稱和路徑', () => {
+    const cats = [{ path: '資源/背景', from: '背景', to: '場景' }];
+    const plain = card('@bg2 [背景]', [['用法', '@bg2 [背景] <bg:[背景]> [背景?：說明] <[背景]>'], ['預覽', '背景 [背景]'], ['表情', '資源/背景/{背景}/x 資源/背景2']]);
+    const r1 = renameCategoryInCard(plain, cats, '資源');
+    expect(r1.name).toBe('@bg2 [場景]');
+    expect(r1.fields.map((f) => f.value)).toEqual(['@bg2 [場景] <bg:[場景]> [場景?：說明] <[場景]>', '背景 [場景]', '資源/場景/{場景}/x 資源/背景2']);
+    expect(r1.count).toBe(8);
+    // 卡片自己有「背景」欄位：[背景] 是那個欄位，只換路徑
+    const own = card('@bg', [['用法', '@bg [背景]'], ['背景', '資源/背景']]);
+    expect(renameCategoryInCard(own, cats, '資源').fields.map((f) => f.value)).toEqual(['@bg [背景]', '資源/場景']);
   });
 });
 
