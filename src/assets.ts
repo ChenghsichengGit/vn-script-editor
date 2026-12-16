@@ -326,7 +326,9 @@ export interface CategoryRename {
   from: string;
   to: string;
 }
-export type RenamePlan = { assets: AssetRename[]; categories: CategoryRename[] };
+// paths：搬移的路徑本身（資源/角色/momoka → 資源/角色/Momo），設定卡裡直接寫路徑的也要換
+export type PathMove = { from: string; to: string };
+export type RenamePlan = { assets: AssetRename[]; categories: CategoryRename[]; paths: PathMove[] };
 const inside = (path: string, rel: string) => path === rel || path.startsWith(`${rel}/`);
 export function categoryRenames(moves: [string, string][]): CategoryRename[] {
   return moves.flatMap(([from, to]) => {
@@ -353,13 +355,14 @@ export function assetRenames(moves: [string, string][]): AssetRename[] {
 }
 // 搬之前呼叫：回傳的函式在搬完之後呼叫，給成功搬走的路徑（搬移前的）
 export function prepareAssetMoves(moves: [string, string][]): (done: string[]) => void {
-  const plan: RenamePlan = { assets: assetRenames(moves), categories: categoryRenames(moves) };
-  if (!plan.assets.length && !plan.categories.length) return () => undefined;
+  const paths = moves.filter(([from, to]) => from !== to).map(([from, to]) => ({ from, to }));
+  const plan: RenamePlan = { assets: assetRenames(moves), categories: categoryRenames(moves), paths };
+  if (!plan.assets.length && !plan.categories.length && !plan.paths.length) return () => undefined;
   const finish = actions.prepareRenames(plan);
   return (done) => {
     const ok = (r: { path: string }) => done.some((d) => inside(r.path, d));
-    const kept: RenamePlan = { assets: plan.assets.filter(ok), categories: plan.categories.filter(ok) };
-    if (kept.assets.length || kept.categories.length) finish(kept);
+    const kept: RenamePlan = { assets: plan.assets.filter(ok), categories: plan.categories.filter(ok), paths: plan.paths.filter((p) => done.includes(p.from)) };
+    if (kept.assets.length || kept.categories.length || kept.paths.length) finish(kept);
   };
 }
 

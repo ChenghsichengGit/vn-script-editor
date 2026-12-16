@@ -37,7 +37,7 @@ import { revealInEditor } from './editorViews';
 import { COMMANDS_ID, SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
 import SectionsDialog from './components/SectionsDialog';
 import { removeUnusedImages, setImageRoot } from './images';
-import { applyFixes, RenameFix, renameCategoryInCard, renameNamesInText, scriptRenameFixes } from './assetRename';
+import { applyFixes, codeRenames, RenameFix, renameCategoryInCard, renameNamesInText, renamePathsInText, scriptRenameFixes } from './assetRename';
 import { ASSET_DIR, RenamePlan, flushAssetMeta, isAssetMetaPath, loadAssetMeta, resetAssets, scanAssets, setAssetActions, setScannedAssets, touchesAssets, useAssets } from './assets';
 import { scriptPath } from './memories';
 import { setProgress } from './progress';
@@ -798,35 +798,54 @@ export default function App() {
       });
       if (lines.length) scripts.push({ id, text, lines });
     }
-    return async ({ assets: done, categories }: RenamePlan) => {
+    return async ({ assets: done, categories, paths }: RenamePlan) => {
       const ok = new Set(done.map((r) => r.path));
       const now = latest.current;
+      // 角色資料夾改名（資源/Character/Momoka → Momo）：指令卡用 資源/Character/{角色} 找資料夾，{角色} 是卡片的「代號」
+      //   代號和舊資料夾名稱一樣（不分大小寫）的卡片，代號跟著改；劇本裡寫舊代號的參數也換
+      const codeMoves = codeRenames(paths, now.cards, schemas, ASSET_DIR, COMMANDS_ID);
       let count = 0;
       const fileEdits: [string, string][] = [];
-      for (const s of scripts) {
-        if (now.contents[s.id] !== s.text) continue; // 這段時間內容改過了：對不上，不換
-        const lines = s.text.split('\n');
+      for (const [id, text] of Object.entries(now.contents)) {
+        if (!now.files[id]?.name.toLowerCase().endsWith('.vns')) continue;
+        const lines = text.split('\n');
         let n = 0;
-        for (const { i, fixes } of s.lines) {
-          const use = fixes.filter((f) => ok.has(f.path));
-          if (!use.length) continue;
-          lines[i] = applyFixes(lines[i], use);
-          n += use.length;
+        const s = scripts.find((x) => x.id === id);
+        // 這段時間內容改過了：資源名稱的位置對不上，不換
+        if (s && s.text === text) {
+          for (const { i, fixes } of s.lines) {
+            const use = fixes.filter((f) => ok.has(f.path));
+            if (!use.length) continue;
+            lines[i] = applyFixes(lines[i], use);
+            n += use.length;
+          }
         }
-        if (n) (count += n), fileEdits.push([s.id, lines.join('\n')]);
+        for (const c of codeMoves) {
+          lines.forEach((line, i) => {
+            const spots = paramValueSpots(line, c.param, c.from);
+            if (!spots.length) return;
+            lines[i] = applyFixes(line, spots.map((p) => ({ ...p, name: c.to })));
+            n += spots.length;
+          });
+        }
+        if (n) (count += n), fileEdits.push([id, lines.join('\n')]);
       }
       const cardEdits: { section: CardSectionId; id: string; patch: Partial<Card>; name?: string; n: number }[] = [];
       let commandCards = 0;
       for (const section of Object.keys(now.cards) as CardSectionId[]) {
         for (const card of now.cards[section] ?? []) {
           let n = 0;
+          const code = codeMoves.find((c) => c.section === section && c.id === card.id);
           let fields = card.fields.map((f) => {
+            if (code && f.key === code.field) return (n++, { ...f, value: code.to });
             const r = renameNamesInText(f.value, done);
-            n += r.count;
-            return r.count ? { ...f, value: r.text } : f;
+            const p = renamePathsInText(r.text, paths);
+            n += r.count + p.count;
+            return r.count || p.count ? { ...f, value: p.text } : f;
           });
-          const detail = renameNamesInText(card.detail, done);
-          n += detail.count;
+          const named = renameNamesInText(card.detail, done);
+          const detail = renamePathsInText(named.text, paths);
+          n += named.count + detail.count;
           let name: string | undefined;
           // 類別改名：指令卡的參數名稱和資料夾路徑
           if (categories.length && section === COMMANDS_ID) {
@@ -847,16 +866,10 @@ export default function App() {
         if (categories.length) setStatusNote(`類別 ${catNote} 改名了，沒有地方用到舊名稱`);
         return;
       }
+      // 不問，直接換（開著的劇本可以 Ctrl+Z）
       const where = [fileEdits.length && `${fileEdits.length} 個劇本`, cardEdits.length && `${cardEdits.length} 張設定卡`].filter(Boolean).join('、');
-      const names = done.filter((r) => r.from !== r.to);
-      const what = categories.length
-        ? `類別 ${catNote} 改名了`
-        : names.length === 1
-          ? `「${names[0].from}」改名成「${names[0].to}」`
-          : `${names.length} 個資源改了名稱`;
-      const cmdNote = commandCards ? `\n其中 ${commandCards} 張指令卡的參數名稱（[${categories[0].from}]）和資料夾路徑也會一起改。` : '';
-      const question = `${what}，${where}裡有 ${count} 處用到舊名稱，要一起換成新名稱嗎？${cmdNote}\n\n開著的劇本可以用 Ctrl+Z 復原；沒開的劇本和設定卡不能復原。`;
-      if (!(await confirmAsk(question, { title: '資源改名', ok: '一起換', cancel: '不換' }))) return;
+      const cmdNote = commandCards ? `；${commandCards} 張指令卡的參數名稱 [${categories[0].from}] 和資料夾路徑也改了` : '';
+      const codeNote = codeMoves.map((c) => `；${c.cardName}的${c.field}改成「${c.to}」`).join('');
       for (const [id, text] of fileEdits) {
         setModelText(id, text);
         markDirty(fileKey(id));
@@ -873,7 +886,7 @@ export default function App() {
       // 設定卡區塊的欄位也可以設參數名稱（欄位設定裡的「參數」），那個不會自動改
       const fieldParams = categories.filter((c) => Object.values(schemas).some((s) => s?.fields.some((f) => f.param === c.from)));
       const paramNote = fieldParams.length ? `；欄位設定裡還有參數叫 ${fieldParams.map((c) => `[${c.from}]`).join('、')}，要自己改` : '';
-      setStatusNote(`已換掉 ${count} 處${paramNote}`);
+      setStatusNote(`已把 ${where}裡 ${count} 處舊名稱換成新名稱${cmdNote}${codeNote}${paramNote}`);
       if (failed.length) void notify(`有指令卡沒有改名：\n${failed.join('\n')}`);
     };
   };

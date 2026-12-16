@@ -37,6 +37,7 @@ function partDisplayNameFixes(line: ParsedPart, cardsOnly: boolean): { start: nu
 
 // 這一行裡，參數 [param] 的位置上寫的是 from 的地方（start/end 是第幾個字，0 起算，end 不含）
 //   名稱寫入的欄位改了值（saki → saki2）時，用來替換劇本；只看指令參數，台詞裡剛好有這個字不算
+//   選項寫法 <角色:[角色]> 的 角色:saki 也算（只換冒號後面）
 export function paramValueSpots(raw: string, param: string, from: string): { start: number; end: number }[] {
   return lineParts(raw).flatMap((line) => {
     const cmd = findCommand(line.name);
@@ -47,12 +48,19 @@ export function paramValueSpots(raw: string, param: string, from: string): { sta
     const out: { start: number; end: number }[] = [];
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       const i = words.length;
-      const here = (u: Usage) => {
-        const slots = slotsOf(u, [...words, m![0]]);
+      const word = m[0];
+      const colon = word.search(/[:：]/);
+      // 這個字在 [param] 的位置上：整個字（一般參數）或冒號後面（選項）是 from 才算
+      const spot = (u: Usage) => {
+        const slots = slotsOf(u, [...words, word]);
         const p = slots[i];
-        return p?.kind === 'ref' && p.name === param && !u.ownOptions.has(param) && words.every((w, k) => slots[k] && accepts(u, slots[k]!, w));
+        if (!p || u.ownOptions.has(param) || !words.every((w, k) => slots[k] && accepts(u, slots[k]!, w))) return null;
+        if (p.kind === 'ref' && p.name === param && word === from) return 0;
+        if (p.kind === 'option' && p.ref === param && colon > 0 && word.slice(colon + 1) === from) return colon + 1;
+        return null;
       };
-      if (m[0] === from && cmd.usages.some(here)) out.push({ start: m.index, end: m.index + m[0].length });
+      const at = cmd.usages.map(spot).find((x) => x !== null);
+      if (at !== undefined && at !== null) out.push({ start: m.index + at, end: m.index + word.length });
       words.push(m[0]);
     }
     return out;

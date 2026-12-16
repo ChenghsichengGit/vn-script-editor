@@ -1,6 +1,6 @@
 // 資源改名／搬移後，劇本和設定卡裡的舊名稱跟著換（純函式，不碰畫面）
 import type { AssetRename, CategoryRename } from './assets';
-import type { Card } from './model';
+import type { Card, CardSectionId, Schemas } from './model';
 import { scriptChips } from './scriptLanguage';
 
 export type RenameFix = { start: number; end: number; name: string; path: string };
@@ -32,6 +32,50 @@ export function renameNamesInText(text: string, renames: AssetRename[]): { text:
   let count = 0;
   const out = text.replace(re, (m) => (count++, map.get(m)!));
   return { text: out, count };
+}
+
+// 設定卡裡直接寫路徑的（資源/角色/momoka/一般.png、資源/角色/momoka）：搬移的路徑開頭換掉
+//   前後要是路徑的邊界（資源/角色/momo 不會換到 資源/角色/momoka 裡面）；路徑底下的也算（資源/角色/momoka/…）
+const PATH_CHAR = '[^\\s/\'"`()（）\\[\\]{}<>|,，、:：;；「」『』]';
+export function renamePathsInText(text: string, moves: { from: string; to: string }[]): { text: string; count: number } {
+  const list = moves.filter((m) => m.from !== m.to);
+  if (!list.length || !text) return { text, count: 0 };
+  const map = new Map(list.map((m) => [m.from, m.to]));
+  const froms = [...map.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
+  const re = new RegExp(`(?<!${PATH_CHAR}|/)(${froms.join('|')})(?!${PATH_CHAR})`, 'gu');
+  let count = 0;
+  const out = text.replace(re, (m) => (count++, map.get(m)!));
+  return { text: out, count };
+}
+
+// 類別底下第一層資料夾改名（資源/Character/Momoka → 資源/Character/Momo）：
+//   指令卡寫了 資源/Character/{角色}，{角色} 是名稱寫入的欄位（代號）的值 → 代號和舊資料夾名稱一樣（不分大小寫）的那張卡，代號要跟著改
+//   只有一張卡對得到才改；同一個類別裡換資料夾名稱才算（搬到別的類別不算）
+export type CodeRename = { section: CardSectionId; id: string; cardName: string; field: string; param: string; from: string; to: string };
+export function codeRenames(
+  paths: { from: string; to: string }[],
+  cards: Partial<Record<CardSectionId, Card[]>>,
+  schemas: Partial<Schemas>,
+  assetDir: string,
+  commandsId: CardSectionId,
+): CodeRename[] {
+  const out: CodeRename[] = [];
+  const commandText = (cards[commandsId] ?? []).flatMap((c) => c.fields.map((f) => f.value)).join('\n');
+  for (const p of paths) {
+    const a = p.from.split('/');
+    const b = p.to.split('/');
+    if (a.length !== 3 || b.length !== 3 || a[0] !== assetDir || b[0] !== assetDir || a[1] !== b[1] || a[2] === b[2]) continue;
+    for (const section of Object.keys(schemas) as CardSectionId[]) {
+      const { nameParam, nameValue } = schemas[section] ?? {};
+      if (!nameParam || !nameValue || section === commandsId) continue;
+      if (!commandText.includes(`${assetDir}/${a[1]}/{${nameParam}}`)) continue;
+      const hits = (cards[section] ?? []).filter((c) => c.fields.find((f) => f.key === nameValue)?.value.trim().toLowerCase() === a[2].toLowerCase());
+      if (hits.length !== 1) continue;
+      const from = hits[0].fields.find((f) => f.key === nameValue)!.value.trim();
+      if (from !== b[2]) out.push({ section, id: hits[0].id, cardName: hits[0].name.trim(), field: nameValue, param: nameParam, from, to: b[2] });
+    }
+  }
+  return out;
 }
 
 // 類別改名：指令卡的參數名稱 [立繪]（[立繪?]、[立繪=…]、<x:[立繪]>、路徑裡的 {立繪} 也算）和資料夾路徑 資源/立繪/… 跟著換

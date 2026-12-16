@@ -23,7 +23,7 @@ import {
 } from '../scriptLanguage';
 import { SCRIPT, card, cards, loadFixture } from './fixtures';
 import { scriptsToHtml } from '../exportScript';
-import { applyFixes, renameCategoryInCard, renameNamesInText, scriptRenameFixes } from '../assetRename';
+import { applyFixes, codeRenames, renameCategoryInCard, renameNamesInText, renamePathsInText, scriptRenameFixes } from '../assetRename';
 import type { AssetRename } from '../assets';
 import { NARRATOR_COLOR, Step, boxHistory, nameOf, previewSteps, speakerColors } from '../script/previewModel';
 
@@ -123,6 +123,28 @@ describe('資源改名跟著換', () => {
     // 卡片自己有「背景」欄位：[背景] 是那個欄位，只換路徑
     const own = card('@bg', [['用法', '@bg [背景]'], ['背景', '資源/背景']]);
     expect(renameCategoryInCard(own, cats, '資源').fields.map((f) => f.value)).toEqual(['@bg [背景]', '資源/場景']);
+  });
+  it('設定卡裡直接寫的路徑', () => {
+    const moves = [{ from: '資源/角色/momoka', to: '資源/角色/Momo' }];
+    expect(renamePathsInText('資源/角色/momoka/表情/一般.png\n(資源/角色/momoka) 資源/角色/momoka2 x資源/角色/momoka 資源/角色/momoka.png', moves)).toEqual({
+      text: '資源/角色/Momo/表情/一般.png\n(資源/角色/Momo) 資源/角色/momoka2 x資源/角色/momoka 資源/角色/momoka.png',
+      count: 2,
+    });
+    expect(renamePathsInText('資源/背景/咖啡廳.png', [{ from: '資源/背景/咖啡廳.png', to: '資源/背景/茶館.png' }])).toEqual({ text: '資源/背景/茶館.png', count: 1 });
+  });
+  it('角色資料夾改名：代號跟著改', () => {
+    const schemas = { characters: { nameParam: '角色', nameValue: '英文名', fields: [] } };
+    const momoka = { ...card('桃花', [['英文名', 'momoka']]), id: 'm' };
+    const saki = { ...card('紗季', [['英文名', 'saki']]), id: 's' };
+    const cmds = [card('#show [角色]', [['表情', '資源/角色/{角色}/表情']])];
+    const all = { characters: [momoka, saki], commands: cmds };
+    const run = (from: string, to: string, c: typeof all = all) => codeRenames([{ from, to }], c, schemas, '資源', 'commands');
+    expect(run('資源/角色/Momoka', '資源/角色/Momo')).toEqual([{ section: 'characters', id: 'm', cardName: '桃花', field: '英文名', param: '角色', from: 'momoka', to: 'Momo' }]);
+    expect(run('資源/角色/momoka', '資源/角色/Momoka')).toEqual([{ section: 'characters', id: 'm', cardName: '桃花', field: '英文名', param: '角色', from: 'momoka', to: 'Momoka' }]);
+    expect(run('資源/角色/momoka/表情', '資源/角色/momoka/臉')).toEqual([]); // 不是第一層
+    expect(run('資源/角色/other', '資源/角色/x')).toEqual([]); // 沒有卡片對得到
+    expect(run('資源/背景/momoka', '資源/背景/x')).toEqual([]); // 指令卡沒有用 資源/背景/{角色}
+    expect(run('資源/角色/momoka', '資源/角色/x', { ...all, commands: [] })).toEqual([]);
   });
 });
 
