@@ -6,8 +6,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { SectionId } from '../model';
 import { sectionMeta } from '../sections';
 import {
-  ASSET_DIR, ASSET_DRAG_TYPE, Asset, AssetPlace, confirmDetach, detachAssetFile, folderNote, placeTitles, setFolderNote, addAssetFiles, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
-  openAsset, placeRel, prepareAssetMoves, removeAsset, renameAsset, requestAssetNameFocus, splitExt, useOpenAsset,
+  ASSET_DIR, ASSET_DRAG_TYPE, Asset, AssetPlace, confirmDetach, detachAssetFile, folderNote, placeTitles, setFolderNote, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
+  openAsset, placeRel, prepareAssetMoves, removeAsset, renameAsset, splitExt, useOpenAsset,
 } from '../assets';
 import { imageSrc } from '../images';
 import { folderBase, joinPath, parentFolder } from '../paths';
@@ -223,30 +223,6 @@ export default function AssetPanel(props: Props) {
     openAsset(r.path);
     return null;
   };
-  // 先給檔案、之後再取名：用原本的檔名加入，打開第一個並選取檔名欄
-  const addFilesNow = async (place: AssetPlace) => {
-    try {
-      const paths = await window.api.pickAssetFiles();
-      if (!paths.length) return;
-      const { added, errors } = await addAssetFiles(place, paths.map((p) => ({ kind: 'path', path: p })));
-      setOpen(place, true);
-      if (added[0]) {
-        requestAssetNameFocus(added[0]);
-        openAsset(added[0]);
-      }
-      if (errors.length) void notify(`有檔案沒有加入：\n${errors.join('\n')}`);
-    } catch (e) {
-      fail('無法加入檔案')(e);
-    }
-  };
-  const pickFiles = async (place: AssetPlace) => {
-    try {
-      const paths = await window.api.pickAssetFiles();
-      if (paths.length) setImporting({ place, items: paths.map((p) => ({ source: { kind: 'path', path: p }, original: folderBase(p.replace(/\\/g, '/')) })) });
-    } catch (e) {
-      fail('無法選擇檔案')(e);
-    }
-  };
   const confirmImport = async (names: string[]) => {
     if (!importing) return;
     const dir = placeRel(importing.place);
@@ -403,9 +379,7 @@ export default function AssetPanel(props: Props) {
   const createItems = (place: AssetPlace | null): ContextMenuItem[] =>
     place
       ? [
-          { label: '資源（先取名，之後再給檔案）', onClick: () => void startCreate(place, 'asset') },
-          { label: '加入檔案（之後再取名）…', onClick: () => void addFilesNow(place) },
-          { label: '加入檔案並取名…', onClick: () => void pickFiles(place) },
+          { label: '資源', onClick: () => void startCreate(place, 'asset') },
           { label: '資料夾', onClick: () => void startCreate(place) },
         ]
       : [
