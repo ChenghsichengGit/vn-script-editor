@@ -132,6 +132,7 @@ button.schema-del:hover { background: var(--error-bg); color: var(--error); }
 }
 .schema-type-btn:hover { background: var(--bg-selected); color: var(--text); }
 .schema-type-btn.image { border-color: var(--accent); color: var(--accent); }
+.schema-type-btn.card { border-color: var(--pal-green, #4ec9b0); color: var(--pal-green, #4ec9b0); }
 .schema-fold { flex: none; width: 44px; text-align: center; }
 .schema-group { flex: none; width: 96px; }
 .schema-fold-btn {

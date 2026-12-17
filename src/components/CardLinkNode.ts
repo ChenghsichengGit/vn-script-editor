@@ -3,8 +3,11 @@
 // 閱讀（側邊欄、放大檢視）點一下打開那張卡的放大檢視；編輯頁要 Ctrl＋點，雙擊可以改連到哪張卡
 import { InputRule, Node, type Editor } from '@tiptap/core';
 import { NodeSelection, Plugin } from '@tiptap/pm/state';
+import type { NodeType } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import type MarkdownIt from 'markdown-it';
-import { onLinkCardsChange, openLinkedCard, resolveCardLink } from '../cardLinks';
+import { cardChoices, onLinkCardsChange, openLinkedCard, resolveCardLink } from '../cardLinks';
+import './SuggestInput.css';
 import { openRubyPrompt } from './RubyPrompt';
 import { assetNamed, assetTitle, assetsByNote, onAssetsChange, openAsset } from '../assets';
 import { imageSrc } from '../images';
@@ -123,6 +126,7 @@ export const CardLinkNode = Node.create({
   addProseMirrorPlugins() {
     const editor = this.editor;
     return [
+      cardLinkSuggest(this.type),
       new Plugin({
         props: {
           handleDOMEvents: {
@@ -149,6 +153,109 @@ export const CardLinkNode = Node.create({
     ];
   },
 });
+
+// 打 [[ 跳出卡片清單：繼續打字篩選，↑↓ 選、Enter／Tab 插入連結，Esc 關掉（這一組 [[ 不再跳）
+function cardLinkSuggest(type: NodeType) {
+  let open: { from: number; to: number; items: ReturnType<typeof cardChoices>; index: number } | null = null;
+  let dismissed: number | null = null; // 按過 Esc 的那個 [[ 的位置
+  let list: HTMLDivElement | null = null;
+  let view: EditorView | null = null;
+  const close = () => {
+    open = null;
+    list?.remove();
+    list = null;
+  };
+  const choose = (i: number) => {
+    if (!open || !view) return;
+    const item = open.items[i];
+    if (!item) return;
+    const { from, to } = open;
+    close();
+    view.dispatch(view.state.tr.replaceWith(from, to, type.create({ name: item.name })));
+    view.focus();
+  };
+  const paint = () => {
+    if (!open || !view) return close();
+    if (!list) {
+      list = document.createElement('div');
+      list.className = 'suggest-list';
+      document.body.append(list);
+    }
+    const at = view.coordsAtPos(open.from);
+    list.style.left = `${at.left}px`;
+    list.style.top = `${at.bottom + 2}px`;
+    list.style.minWidth = '200px';
+    list.replaceChildren(
+      ...open.items.map((c, i) => {
+        const row = document.createElement('div');
+        row.className = `suggest-item${i === open!.index ? ' active' : ''}`;
+        const label = document.createElement('span');
+        label.className = 'suggest-label';
+        const icon = document.createElement('span');
+        icon.className = `codicon codicon-${c.icon.name}`;
+        icon.style.color = c.icon.color ?? '';
+        label.append(icon, ` ${c.name}`);
+        row.append(label);
+        if (c.folder) {
+          const detail = document.createElement('span');
+          detail.className = 'suggest-detail';
+          detail.textContent = c.folder;
+          row.append(detail);
+        }
+        row.onmousedown = (e) => (e.preventDefault(), choose(i));
+        row.onmouseenter = () => open && ((open.index = i), paint());
+        return row;
+      }),
+    );
+    list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  };
+  const refresh = (v: EditorView) => {
+    const { selection } = v.state;
+    const $pos = selection.$from;
+    if (!v.editable || !v.hasFocus() || !selection.empty || !$pos.parent.isTextblock || !$pos.parent.type.contentMatch.matchType(type)) return close();
+    const before = $pos.parent.textBetween(0, $pos.parentOffset, '\n', '￼');
+    const m = /\[\[([^[\]\n]*)$/.exec(before);
+    if (!m) return (dismissed = null), close();
+    const from = $pos.pos - m[0].length;
+    if (dismissed === from) return close();
+    const q = m[1].trim().toLowerCase();
+    const items = cardChoices()
+      .filter((c) => !q || c.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))
+      .slice(0, 50);
+    if (!items.length) return close();
+    open = { from, to: $pos.pos, items, index: open && open.from === from ? Math.min(open.index, items.length - 1) : 0 };
+    paint();
+  };
+  return new Plugin({
+    view: (v) => {
+      view = v;
+      return { update: (next) => ((view = next), refresh(next)), destroy: close };
+    },
+    props: {
+      handleKeyDown: (_v, e) => {
+        if (!open || e.isComposing) return false;
+        const n = open.items.length;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          open.index = (open.index + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+          paint();
+          return true;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          choose(open.index);
+          return true;
+        }
+        if (e.key === 'Escape') {
+          dismissed = open.from;
+          close();
+          return true;
+        }
+        return false;
+      },
+      handleDOMEvents: { blur: () => (close(), false) },
+    },
+  });
+}
 
 // 改連到哪張卡；清空 = 換回一般文字
 function promptCardLink(editor: Editor, pos: number) {

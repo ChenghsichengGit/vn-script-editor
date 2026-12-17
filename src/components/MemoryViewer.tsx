@@ -11,6 +11,7 @@ import { showCardMemory } from './CardEditor';
 import { CardImage } from './CardItem';
 import { RichTextView } from './RichTextEditor';
 import FieldText from './FieldText';
+import { CardRefChips } from './CardRefFieldInput';
 import Icon, { IconDef } from './Icon';
 import { eventChannel } from '../hooks';
 import { Dialog } from './Dialog';
@@ -240,7 +241,15 @@ function CardData({ focus, card, schemaFields, memories, total, targetIcon, onRe
           {icon && <Icon icon={icon} className="field-icon" />}
           {f.key || '（未命名）'}
         </span>
-        {f.value.trim() ? <FieldText className="card-view-value" text={f.value} /> : <span className="card-view-value memory-dim">—</span>}
+        {!f.value.trim() ? (
+          <span className="card-view-value memory-dim">—</span>
+        ) : schemaOf(f)?.type === 'card' ? (
+          <span className="card-view-value">
+            <CardRefChips value={f.value} section={schemaOf(f)?.cards} />
+          </span>
+        ) : (
+          <FieldText className="card-view-value" text={f.value} />
+        )}
       </div>
     );
   };

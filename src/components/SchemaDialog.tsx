@@ -5,6 +5,7 @@ import SuggestInput from './SuggestInput';
 import Icon, { IconDef } from './Icon';
 import { definedParams, usedParams } from '../scriptLanguage';
 import { fieldIconDef } from '../fieldIcons';
+import { COMMANDS_ID, getCardSections } from '../sections';
 import IconPicker, { pickerPosition } from './IconPicker';
 import { dragWith, reorderAt } from '../hooks';
 import { Dialog, DialogButton, DialogButtons, ask } from './Dialog';
@@ -16,7 +17,8 @@ interface Row {
   param: string;
   icon?: string;
   color?: string;
-  type?: 'image'; // 沒有 = 文字
+  type?: 'image' | 'card'; // 沒有 = 文字
+  cards?: string; // 卡片欄位從哪個區塊選；沒有 = 全部區塊
   collapsed?: boolean;
   group: string; // 分類（空白 = 沒有分類，固定顯示在分頁上面）
   from?: string;
@@ -26,7 +28,7 @@ const BAD_PARAM = /[\s[\]|/#]/;
 
 const HELP =
   '這個區塊的每張卡都一定會有這些欄位：新增的卡會自動帶上，按「儲存」時已有的卡缺的欄位也會補上空白欄位。\n' +
-  '「類型」：文字或圖片。圖片欄位放一張圖（選擇、貼上或拖進來），圖檔存在專案的「圖片」資料夾。\n' +
+  '「類型」：文字、圖片或卡片。圖片欄位放一張圖（選擇、貼上或拖進來），圖檔存在專案的「圖片」資料夾。卡片欄位連到別的卡片（可以填多張），從指定的區塊選。\n' +
   '「指令參數」：例如填「名字」，指令格式 #name [名字] 就能從所有卡的這個欄位（或名稱）裡選。\n' +
   '「分類」：同分類的欄位放在同一個分頁，卡片上用切換的看；沒填分類的欄位固定顯示在分頁上面。分頁順序照欄位順序。\n' +
   '從範本刪掉的欄位不會從已有的卡上移除，只是不再強制。';
@@ -41,14 +43,14 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
 }) {
   const [nameParam, setNameParam] = useState(schema.nameParam ?? '');
   const [rows, setRows] = useState<Row[]>(() =>
-    schema.fields.map((f, i) => ({ id: i, name: f.key, param: f.param ?? '', icon: f.icon, color: f.color, type: f.type, collapsed: f.collapsed, group: f.group ?? '', from: f.key })),
+    schema.fields.map((f, i) => ({ id: i, name: f.key, param: f.param ?? '', icon: f.icon, color: f.color, type: f.type, cards: f.cards, collapsed: f.collapsed, group: f.group ?? '', from: f.key })),
   );
   // 名稱當參數時寫進劇本的是哪個欄位（記列的 id：欄位改名也跟著；刪掉 = 變回名稱）；null = 名稱本身
   const [nameValueId, setNameValueId] = useState<number | null>(() => {
     const i = schema.nameValue ? schema.fields.findIndex((f) => f.key === schema.nameValue) : -1;
     return i < 0 ? null : i;
   });
-  const valueRows = rows.filter((r) => r.type !== 'image' && r.name.trim());
+  const valueRows = rows.filter((r) => !r.type && r.name.trim());
   const nameValueRow = valueRows.find((r) => r.id === nameValueId);
   const [nextId, setNextId] = useState(schema.fields.length);
   const menu = useContextMenu();
@@ -149,7 +151,7 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
       if (!name) return '欄位名稱不能是空白';
       if (names.has(name)) return `欄位名稱「${name}」重複了`;
       names.add(name);
-      const err = checkParam(r.param);
+      const err = r.type === 'card' ? null : checkParam(r.param);
       if (err) return err;
     }
     return null;
@@ -159,10 +161,11 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
     const out: SchemaEdit[] = rows.map((r) => {
       const param = r.param.trim();
       const edit: SchemaEdit = { key: r.name.trim() };
-      if (param) edit.param = param;
+      if (param && r.type !== 'card') edit.param = param;
       if (r.icon) edit.icon = r.icon;
       if (r.icon && r.color) edit.color = r.color;
       if (r.type) edit.type = r.type;
+      if (r.type === 'card' && r.cards) edit.cards = r.cards;
       if (r.collapsed) edit.collapsed = true;
       if (r.group.trim()) edit.group = r.group.trim();
       if (r.from !== undefined) edit.from = r.from;
@@ -295,11 +298,11 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                   </span>
                   <button
                     type="button"
-                    className={`schema-type schema-type-btn${r.type === 'image' ? ' image' : ''}`}
-                    data-tip="點一下切換：文字欄位／圖片欄位（圖片欄位放一張圖，存在專案的「圖片」資料夾）"
-                    onClick={() => patch(r.id, { type: r.type === 'image' ? undefined : 'image' })}
+                    className={`schema-type schema-type-btn${r.type ? ` ${r.type}` : ''}`}
+                    data-tip="點一下切換：文字 → 圖片 → 卡片（圖片欄位放一張圖；卡片欄位連到別的卡片，可以填多張）"
+                    onClick={() => patch(r.id, { type: r.type === undefined ? 'image' : r.type === 'image' ? 'card' : undefined })}
                   >
-                    {r.type === 'image' ? '圖片' : '文字'}
+                    {r.type === 'image' ? '圖片' : r.type === 'card' ? '卡片' : '文字'}
                   </button>
                   <button
                     type="button"
@@ -322,15 +325,30 @@ export default function SchemaDialog({ title, icon, schema, specialFields, cards
                     />
                   </span>
                   <span className="schema-col schema-name-cell">
-                    <SuggestInput
-                      type="text"
-                      className="schema-input"
-                      value={r.param}
-                      placeholder="（不當參數）"
-                      openOnFocus
-                      suggest={paramSuggest}
-                      onChange={(param) => patch(r.id, { param })}
-                    />
+                    {r.type === 'card' ? (
+                      // 卡片欄位不能當參數：這一格改成選從哪個區塊選卡片
+                      <select
+                        className="schema-input"
+                        value={r.cards ?? ''}
+                        data-tip="這個欄位從哪個區塊選卡片"
+                        onChange={(e) => patch(r.id, { cards: e.target.value || undefined })}
+                      >
+                        <option value="">從全部區塊選</option>
+                        {getCardSections().filter((s) => s.id !== COMMANDS_ID).map((s) => (
+                          <option key={s.id} value={s.id}>從「{s.title}」選</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <SuggestInput
+                        type="text"
+                        className="schema-input"
+                        value={r.param}
+                        placeholder="（不當參數）"
+                        openOnFocus
+                        suggest={paramSuggest}
+                        onChange={(param) => patch(r.id, { param })}
+                      />
+                    )}
                   </span>
                   <button type="button" className="schema-del" data-tip="刪除這個欄位" onClick={() => void askRemove(r)}><Icon icon="close" /></button>
                 </div>

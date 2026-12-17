@@ -8,6 +8,7 @@ import type { IconDef } from './Icon';
 import NameInput from './NameInput';
 import Icon from './Icon';
 import FieldText from './FieldText';
+import { CardRefChips } from './CardRefFieldInput';
 import { imageSrc } from '../images';
 import { fieldImagePath, linkProblem, linkedAssetName, useAssets } from '../assets';
 import { openImageViewer } from './ImageViewer';
@@ -125,10 +126,16 @@ export default function CardItem({ section, card, ops, bulk, selected, depth, on
     const s = schemaFields.find((s) => s.key === f.key);
     return (s ? s.type : f.type) === 'image';
   };
+  const cardFieldOf = (f: Field) => schemaFields.find((s) => s.key === f.key && s.type === 'card');
   const fieldValue = (f: Field, className?: string) => {
     const value = f.value;
+    const refs = cardFieldOf(f);
     return isImage(f) ? (
       value.trim() ? <CardImage path={value} className={className} /> : null
+    ) : refs ? (
+      <span className={className}>
+        <CardRefChips value={value} section={refs.cards} />
+      </span>
     ) : (
       <FieldText className={className} text={value} />
     );

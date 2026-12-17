@@ -69,14 +69,24 @@ function normalizeSchemas(raw: unknown, ids: CardSectionId[]): Schemas {
       const param = typeof f.param === 'string' && f.param.trim() ? f.param.trim() : undefined;
       const icon = cleanFieldIcon(f.icon);
       const color = icon ? cleanFieldColor(f.color) : undefined;
-      const type = f.type === 'image' ? ('image' as const) : undefined;
+      const type = f.type === 'image' || f.type === 'card' ? (f.type as 'image' | 'card') : undefined;
+      const cards = type === 'card' && typeof f.cards === 'string' && f.cards.trim() ? f.cards.trim() : undefined;
       const group = typeof f.group === 'string' && f.group.trim() ? f.group.trim() : undefined;
       return [
-        { key, ...(param && { param }), ...(icon && { icon }), ...(color && { color }), ...(type && { type }), ...(f.collapsed === true && { collapsed: true }), ...(group && { group }) },
+        {
+          key,
+          ...(param && type !== 'card' && { param }),
+          ...(icon && { icon }),
+          ...(color && { color }),
+          ...(type && { type }),
+          ...(cards && { cards }),
+          ...(f.collapsed === true && { collapsed: true }),
+          ...(group && { group }),
+        },
       ];
     });
     const nameValue = !Array.isArray(entry) && typeof entry?.nameValue === 'string' ? entry.nameValue.trim() : '';
-    if (nameParam && nameValue && out[section].fields.some((f) => f.key === nameValue && f.type !== 'image')) out[section].nameValue = nameValue;
+    if (nameParam && nameValue && out[section].fields.some((f) => f.key === nameValue && !f.type)) out[section].nameValue = nameValue;
   }
   return out;
 }

@@ -8,6 +8,7 @@ import Icon from './Icon';
 import FieldValueInput from './FieldValueInput';
 import PreviewFieldInput from './PreviewFieldInput';
 import ImageFieldInput from './ImageFieldInput';
+import CardRefFieldInput from './CardRefFieldInput';
 import { assetPathSuggest, bracketSuggest, onScriptDataChange, refFieldStatus, sourcelessParams } from '../scriptLanguage';
 
 interface Props {
@@ -32,6 +33,7 @@ export default function CardFieldRow({ card, field: f, schemaField, isCommand, s
   const tip = [use, locked ? '（範本欄位：名稱要到區塊的「欄位設定」裡改）' : ''].filter(Boolean).join('\n\n');
   const menu = useContextMenu();
   const isImage = (schemaField ? schemaField.type : f.type) === 'image';
+  const isCard = schemaField?.type === 'card'; // 卡片欄位只能在欄位設定裡設定
   const openMenu = (e: React.MouseEvent) =>
     menu.below(e.currentTarget, [
       { label: f.type === 'image' ? '改成文字欄位' : '改成圖片欄位', disabled: locked, onClick: () => onSet({ type: f.type === 'image' ? undefined : 'image' }) },
@@ -63,6 +65,8 @@ export default function CardFieldRow({ card, field: f, schemaField, isCommand, s
         <PreviewFieldInput card={card} value={f.value} onChange={(value) => onSet({ value })} />
       ) : isImage ? (
         <ImageFieldInput value={f.value} onChange={(value) => onSet({ value })} />
+      ) : isCard ? (
+        <CardRefFieldInput value={f.value} section={schemaField?.cards} self={card.name.trim()} onChange={(value) => onSet({ value })} />
       ) : (
         <div className="field-value-wrap" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onDone?.()}>
           <FieldValueInput

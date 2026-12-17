@@ -6,6 +6,7 @@ import type { Card, SchemaField } from './model';
 import type { SectionDef } from './sections';
 import { imageSrc } from './images';
 import { fieldImagePath } from './assets';
+import { parseCardRefs } from './cardLinks';
 import { findFont } from './fonts';
 import { richExtensions } from './components/RichTextEditor';
 
@@ -88,7 +89,10 @@ interface CardParts {
 async function cardHtml({ card, anchor }: CardParts, section: SectionDef, schema: SchemaField[]) {
   const spec = (key: string) => schema.find((s) => s.key === key);
   const isImage = (key: string, type?: string) => (spec(key) ? spec(key)!.type : type) === 'image';
-  const filled = card.fields.filter((f) => f.value.trim());
+  // 卡片欄位（[[紗季]]、[[苓]]）只寫名稱：紗季、苓
+  const filled = card.fields
+    .filter((f) => f.value.trim())
+    .map((f) => (spec(f.key)?.type === 'card' ? { ...f, value: parseCardRefs(f.value).join('、') } : f));
   const imageFields = filled.filter((f) => isImage(f.key, f.type));
   const textFields = filled.filter((f) => !isImage(f.key, f.type));
   const images = (await Promise.all(imageFields.map(async (f) => ({ key: f.key, data: await imageData(fieldImagePath(f.value)) })))).filter((i) => i.data);

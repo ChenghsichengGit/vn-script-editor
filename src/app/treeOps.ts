@@ -111,10 +111,15 @@ export function createTreeOps(ctx: TreeCtx) {
       for (const section of Object.keys(all) as CardSectionId[]) {
         next[section] = all[section].map((c) => {
           const detail = renameCardLinks(c.detail, from, to);
-          if (detail === c.detail) return c;
+          // 欄位裡的 [[舊名]] 也換（卡片欄位、文字裡寫的連結）
+          const fields = c.fields.map((f) => {
+            const value = renameCardLinks(f.value, from, to);
+            return value === f.value ? f : { ...f, value };
+          });
+          if (detail === c.detail && fields.every((f, i) => f === c.fields[i])) return c;
           changed = true;
           markDirty(cardTabId(section, c.id));
-          return { ...c, detail };
+          return { ...c, detail, fields };
         });
       }
       return changed ? next : all;

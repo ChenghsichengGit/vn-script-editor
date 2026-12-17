@@ -320,6 +320,14 @@ body.dragging, body.dragging * { user-select: none; }
 .card-link.missing { color: var(--error); background: none; border: 1px dashed var(--error); cursor: help; }
 .rich-content .card-link { cursor: default; }
 .card-link.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+/* 卡片欄位：一張卡一個小標籤，後面接輸入框 */
+.card-ref-field { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-input, transparent); cursor: text; }
+.card-ref-field:focus-within { border-color: var(--accent); }
+.card-ref-field .card-ref-input { flex: 1; min-width: 80px; border: none; outline: none; background: none; color: var(--text); font: inherit; padding: 1px 0; }
+.card-ref-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.card-ref-chip { line-height: 1.6; }
+.card-ref-remove { border: none; background: none; color: var(--text-dim); cursor: pointer; padding: 0 0 0 2px; font: inherit; line-height: 1; }
+.card-ref-remove:hover { color: var(--error); }
 .rich-view .tiptap h1 { font-size: 15px; margin: 0.8em 0 0.2em; }
 .rich-view .tiptap h2 { font-size: 13.5px; margin: 0.7em 0 0.2em; }
 .rich-view .tiptap h3 { font-size: 13px; margin: 0.6em 0 0.2em; color: var(--text-dim); }

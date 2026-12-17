@@ -654,13 +654,14 @@ export default function App() {
     [],
   );
   const saveSchema = (section: CardSectionId, nameParam: string, nameValue: string, edits: SchemaEdit[], removals: FieldRemoval[] = []) => {
-    const schema = edits.map(({ key, param, icon, color, type, collapsed, group }) => ({
+    const schema = edits.map(({ key, param, icon, color, type, cards: from, collapsed, group }) => ({
       key,
       ...(collapsed && { collapsed: true }),
       ...(param && { param }),
       ...(icon && { icon }),
       ...(icon && color && { color }),
       ...(type && { type }),
+      ...(type === 'card' && from && { cards: from }),
       ...(group && { group }),
     }));
     const renames = new Map(edits.filter((e) => e.from && e.from !== e.key).map((e) => [e.from!, e.key]));
