@@ -9,7 +9,7 @@ import NameInput from './NameInput';
 import Icon from './Icon';
 import FieldText from './FieldText';
 import { CardRefChips } from './CardRefFieldInput';
-import { imageSrc } from '../images';
+import { imageFailed, imageSrc, useImageTick } from '../images';
 import { fieldImagePath, linkProblem, linkedAssetName, useAssets } from '../assets';
 import { openImageViewer } from './ImageViewer';
 import { fieldMarks, hasMarks, useChangeMarks } from '../changeMarks';
@@ -22,18 +22,20 @@ export function CardImage({ path: value, className }: { path: string; className?
   const link = linkedAssetName(value);
   const path = fieldImagePath(value);
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [path]);
+  useImageTick(); // 圖片檔被外部改了（版本變了）就重畫
+  const src = imageSrc(path);
+  useEffect(() => setBroken(false), [src]); // 換了圖、或圖片檔變了就重新試著載入
   const cls = className ? ` ${className}` : '';
   if (link !== null && !path) return <span className={`card-image-missing${cls}`} data-tip={value}>{linkProblem(link)}</span>;
   if (broken) return <span className={`card-image-missing${cls}`} data-tip={path}>找不到圖片</span>;
   return (
     <img
       className={`card-image${cls}`}
-      src={imageSrc(path)}
+      src={src}
       alt={link ?? path}
       data-tip={`${link !== null ? `資源 ${link}\n` : ''}${path}（點一下放大）`}
       draggable={false}
-      onError={() => setBroken(true)}
+      onError={() => (setBroken(true), imageFailed(src))}
       onClick={(e) => {
         e.stopPropagation(); // 不要觸發所在那一列的展開／收合
         openImageViewer(path);

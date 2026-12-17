@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { imageError, imageFiles, imageSrc, pickImage, saveImageFile } from '../images';
+import { imageError, imageFailed, imageFiles, imageSrc, pickImage, saveImageFile, useImageTick } from '../images';
 import { ASSET_DRAG_TYPE, assetAt, assetLink, fieldImagePath, imageAssetNamed, linkProblem, linkedAssetName, openAsset, placeTitles, useAssets } from '../assets';
 import { openImageViewer } from './ImageViewer';
 import { pickImageAsset } from './AssetViewer';
@@ -13,8 +13,9 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
   const link = linkedAssetName(value);
   const linked = link !== null ? imageAssetNamed(link) : undefined;
   const path = fieldImagePath(value);
-  useEffect(() => setBroken(false), [path]); // 換了圖（包括外部改了卡片檔）就重新試著載入
+  useImageTick(); // 圖片檔被外部改了（版本變了）就重畫
   const src = imageSrc(path);
+  useEffect(() => setBroken(false), [src]); // 換了圖、或圖片檔變了（AI 放圖、換掉同名檔案）就重新試著載入
   const set = (next: string | null) => {
     if (next === null) return;
     setBroken(false);
@@ -77,7 +78,7 @@ export default function ImageFieldInput({ value, onChange }: { value: string; on
         ) : broken ? (
           <div className="image-field-missing">找不到圖片：{path}</div>
         ) : (
-          <img className="image-field-img" src={src} alt={link ?? path} draggable={false} onError={() => setBroken(true)} onClick={() => openImageViewer(path)} data-tip="點一下放大" />
+          <img className="image-field-img" src={src} alt={link ?? path} draggable={false} onError={() => (setBroken(true), imageFailed(src))} onClick={() => openImageViewer(path)} data-tip="點一下放大" />
         )
       ) : (
         <div className="image-field-placeholder-row">

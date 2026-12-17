@@ -2,7 +2,7 @@
 // 劇本和卡片裡存的一律是由路徑算出來的名稱（例如 saki_normal），在檔名底下用小字標出來
 import { useEffect, useRef, useState } from 'react';
 import { AssetSource, assetName, attachAssetFile, closeAsset, confirmDetach, detachAssetFile, nameProblem, renameAsset, splitExt, takeAssetNameFocus, updateAssetInfo, useAssets, useOpenAsset } from '../assets';
-import { imageSrc } from '../images';
+import AssetThumb from './AssetThumb';
 import { folderBase } from '../paths';
 import { ASSETS_ID, sectionMeta } from '../sections';
 import { errorText } from '../hooks';
@@ -98,7 +98,7 @@ function AssetEditor({ path }: { path: string }) {
           <div className={`asset-editor-drop${dropping ? ' dropping' : ''}`} {...dropProps}>
             {asset.image ? (
               <button type="button" className="asset-editor-preview" data-tip="點一下放大；把檔案拖到這裡可以更換" onClick={() => openImageViewer(asset.path)}>
-                <img src={imageSrc(asset.path)} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                <AssetThumb path={asset.path} />
               </button>
             ) : (
               <div className="asset-editor-preview none" data-tip="把檔案拖到這裡可以更換">

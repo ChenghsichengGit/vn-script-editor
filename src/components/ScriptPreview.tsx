@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BoxMode, POS_LABEL, Step, Unit, boxHistory, nameOf, placeSprites, previewSteps, sceneAt, speakerColors, stateAt } from '../script/previewModel';
-import { imageSrc } from '../images';
+import { imageSrc, useImageTick } from '../images';
 import { useEscape, useKeys } from '../hooks';
 import { DEFAULT_FONT_FAMILY, useSettings } from '../settings';
 import Icon from './Icon';
@@ -174,6 +174,7 @@ export default function ScriptPreview({ text, startLine, onClose }: { text: stri
 
   // 打開時把焦點從編輯器拿過來（不然 Esc 會先被編輯器用掉、打的字會跑進劇本），關掉時還回去
   const rootRef = useRef<HTMLDivElement>(null);
+  useImageTick(); // 圖片檔被外部改了（AI 放圖、換掉同名檔案）就重新讀
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     rootRef.current?.focus();

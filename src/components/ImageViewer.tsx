@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { imageSrc } from '../images';
+import { imageFailed, imageSrc, useImageTick } from '../images';
 import { eventChannel, useEscape, useLatest } from '../hooks';
 
 const channel = eventChannel<string>('vn-open-image');
@@ -23,6 +23,9 @@ function ImageViewer({ path, onClose }: { path: string; onClose: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [broken, setBroken] = useState(false);
+  useImageTick(); // 圖片檔被外部改了（版本變了）就重新讀
+  const src = imageSrc(path);
+  useEffect(() => setBroken(false), [src]);
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 });
   const viewRef = useLatest(view);
   const fitRef = useRef<View>({ scale: 1, x: 0, y: 0 });
@@ -88,7 +91,7 @@ function ImageViewer({ path, onClose }: { path: string; onClose: () => void }) {
       ) : (
         <img
           className="image-viewer-img"
-          src={imageSrc(path)}
+          src={src}
           alt={path}
           draggable={false}
           style={
@@ -104,7 +107,7 @@ function ImageViewer({ path, onClose }: { path: string; onClose: () => void }) {
             setNatural({ w, h });
             setView(fitRef.current);
           }}
-          onError={() => setBroken(true)}
+          onError={() => (setBroken(true), imageFailed(src))}
           onPointerDown={startDrag}
           onDoubleClick={() => setView(fitRef.current)}
         />

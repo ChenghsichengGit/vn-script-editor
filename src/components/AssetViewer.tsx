@@ -1,7 +1,7 @@
 // 資源的放大檢視：每個資料夾一組（照層級縮排，點標題列可以摺疊），資源排成大縮圖；可以用名稱或備註篩選，點一下開啟資源的編輯分頁
 import { useRef, useState } from 'react';
 import { Asset, openAsset, placeRel, placeTitles, useAssets } from '../assets';
-import { imageSrc } from '../images';
+import AssetThumb from './AssetThumb';
 import { compareZhNumeric } from '../model';
 import { ASSETS_ID, sectionMeta } from '../sections';
 import { eventChannel, readJSON, writeJSON } from '../hooks';
@@ -119,7 +119,7 @@ function AssetViewer({ onClose, onPick }: { onClose: () => void; onPick?: (a: As
                   >
                     <span className="asset-viewer-thumb">
                       {a.image ? (
-                        <img src={imageSrc(a.path)} loading="lazy" alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                        <AssetThumb path={a.path} lazy />
                       ) : a.missing ? (
                         <small>還沒有檔案</small>
                       ) : (

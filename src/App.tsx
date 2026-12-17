@@ -36,7 +36,7 @@ import { FIXED_COMMAND_FIELDS, checkScript, displayNameFixes, migrateFormatField
 import { revealInEditor } from './editorViews';
 import { COMMANDS_ID, SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
 import SectionsDialog from './components/SectionsDialog';
-import { removeUnusedImages, setImageRoot } from './images';
+import { bumpImages, removeUnusedImages, retryFailedImages, setImageRoot } from './images';
 import { applyFixes, codeRenames, RenameFix, renameCategoryInCard, renameNamesInText, renamePathsInText, scriptRenameFixes } from './assetRename';
 import { ASSET_DIR, RenamePlan, flushAssetMeta, isAssetMetaPath, loadAssetMeta, resetAssets, scanAssets, setAssetActions, setScannedAssets, touchesAssets, useAssets } from './assets';
 import { scriptPath } from './memories';
@@ -419,9 +419,24 @@ export default function App() {
   useEffect(() => {
     let timer: number | undefined;
     let assetTimer: number | undefined;
-    return window.api.onFsChange((paths) => {
+    let imageTimer: number | undefined;
+    const changedImages = new Set<string>();
+    // 切回編輯器視窗：重新讀資源、讀取失敗過的圖再試一次（萬一雲端硬碟漏送檔案變動通知）
+    const onFocus = () => {
+      if (assetRoot.current) void loadAssets(assetRoot.current);
+      retryFailedImages();
+    };
+    window.addEventListener('focus', onFocus);
+    const off = window.api.onFsChange((paths) => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void syncRef.current(), 300);
+      // 圖片檔變了（AI 放圖、換掉同名檔案）：等寫完（0.3 秒沒有新通知）再讓畫面重新讀
+      paths.forEach((p) => changedImages.add(p));
+      window.clearTimeout(imageTimer);
+      imageTimer = window.setTimeout(() => {
+        bumpImages([...changedImages]);
+        changedImages.clear();
+      }, 300);
       const root = assetRoot.current;
       if (root && touchesAssets(root, paths)) {
         window.clearTimeout(assetTimer);
@@ -429,6 +444,10 @@ export default function App() {
       }
       if (root && isAssetMetaPath(root, paths)) void loadAssetMeta(root).catch(reportError);
     });
+    return () => {
+      off();
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
   const cleanupImages = async () => {
     const { project, contents, cards, dirty } = latest.current;

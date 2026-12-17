@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from '@tiptap/extension-image';
 import { NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import type { EditorView } from '@tiptap/pm/view';
 import { TextSelection } from '@tiptap/pm/state';
-import { imageError, imageSrc, saveImageFile } from '../images';
+import { imageError, imageFailed, imageSrc, saveImageFile, useImageTick } from '../images';
 
 const MIN_WIDTH = 60;
 
@@ -12,6 +12,9 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
   const imgRef = useRef<HTMLImageElement>(null);
   const [dragWidth, setDragWidth] = useState<number | null>(null); // 拖曳中的寬度（放開才寫回文件，復原只會記一步）
   const [broken, setBroken] = useState(false);
+  useImageTick(); // 圖片檔被外部改了（版本變了）就重畫
+  const url = imageSrc(src);
+  useEffect(() => setBroken(false), [url]); // 換了圖、或圖片檔變了就重新試著載入
   const shown = dragWidth ?? width ?? undefined;
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -43,7 +46,7 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         <div className="rich-image-missing">找不到圖片：{src}</div>
       ) : (
         <span className="rich-image-box" style={shown ? { width: shown } : undefined}>
-          <img ref={imgRef} src={imageSrc(src)} alt={alt ?? ''} data-tip={src} draggable={false} onError={() => setBroken(true)} />
+          <img ref={imgRef} src={url} alt={alt ?? ''} data-tip={src} draggable={false} onError={() => (setBroken(true), imageFailed(url))} />
           {editor.isEditable && <span className="rich-image-handle" data-tip="拖曳調整寬度" onMouseDown={startResize} />}
         </span>
       )}

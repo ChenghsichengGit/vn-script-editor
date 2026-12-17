@@ -9,7 +9,7 @@ import {
   ASSET_DIR, ASSET_DRAG_TYPE, Asset, AssetPlace, confirmDetach, detachAssetFile, folderNote, placeTitles, setFolderNote, assetAt, assetMoved, createEmptyAsset, dropAssetInfo, moveAssetInfo, nameProblem, namesIn,
   openAsset, placeRel, prepareAssetMoves, removeAsset, renameAsset, splitExt, useOpenAsset,
 } from '../assets';
-import { imageSrc } from '../images';
+import AssetThumb from './AssetThumb';
 import { folderBase, joinPath, parentFolder } from '../paths';
 import { errorText } from '../hooks';
 import { ContextMenuItem, SEP, useContextMenu } from './ContextMenu';
@@ -484,7 +484,7 @@ export default function AssetPanel(props: Props) {
     a.missing ? (
       <span className="asset-missing-icon"><Icon icon="file-media" /></span>
     ) : a.image ? (
-      <img className="asset-thumb" src={imageSrc(a.path)} loading="lazy" alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+      <AssetThumb className="asset-thumb" path={a.path} lazy />
     ) : (
       <Icon icon="file" className="tree-icon" />
     );
