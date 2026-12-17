@@ -4,8 +4,10 @@
   inset: 0;
   z-index: 1300;
   background: var(--overlay);
-  display: grid;
-  place-items: center;
+  /* 用 flex 置中（不用 grid）：grid 的列高會被內容撐高，內容很長的放大檢視會往下偏 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 16px;
 }
 /* 確認／提示（ask、confirmAsk、notify）永遠在最上面：從別的對話框（資源視窗等）裡問的也不會被蓋住；比圖片檢視（1310）高、比右鍵選單（1320）低 */

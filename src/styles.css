@@ -767,8 +767,34 @@ del.search-match { text-decoration: line-through; background: rgba(255, 0, 0, 0.
 .card-editor-row.ai-flash { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
 .card-editor.ai-flash-name .card-editor-name { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
 .card-editor.ai-flash-detail .rich-content { animation: ai-flash 1.8s ease-out; border-radius: 4px; }
-.update-notes { white-space: pre-wrap; color: var(--text-dim); font-size: 12px; margin: -8px 0 14px; max-height: 200px; overflow-y: auto; }
-.update-progress { position: relative; height: 20px; margin: -4px 0 14px; background: var(--bg-tab); border-radius: 3px; overflow: hidden; font-size: 12px; }
+/* 更新提示（UpdateDialog.tsx）：右下角、狀態列上方的小通知 */
+.update-toast {
+  position: fixed;
+  right: 12px;
+  bottom: 34px;
+  z-index: 1250;
+  width: 360px;
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--shadow);
+  font-size: 13px;
+}
+.update-toast-head { display: flex; align-items: flex-start; gap: 8px; }
+.update-toast-icon { color: var(--accent); margin-top: 2px; flex-shrink: 0; }
+.update-toast-icon.error { color: var(--error, #f14c4c); }
+.update-toast-title { flex: 1; min-width: 0; line-height: 20px; }
+.update-toast-x { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 3px; background: none; color: var(--text-dim); cursor: pointer; flex-shrink: 0; }
+.update-toast-x:hover { background: var(--bg-hover, rgba(255, 255, 255, 0.1)); color: var(--text); }
+.update-toast-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.update-toast .dlg-error { margin: 0; }
+.update-notes { white-space: pre-wrap; color: var(--text-dim); font-size: 12px; padding-left: 24px; max-height: 3.6em; line-height: 1.2; overflow-y: auto; }
+.update-progress { position: relative; height: 20px; background: var(--bg-tab); border-radius: 3px; overflow: hidden; font-size: 12px; }
 .update-bar { position: absolute; inset: 0 auto 0 0; background: var(--accent); transition: width 0.2s; }
 .update-progress span { position: relative; padding-left: 8px; line-height: 20px; }
 .group-actions { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 6px; }
