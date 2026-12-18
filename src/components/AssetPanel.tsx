@@ -604,7 +604,7 @@ export default function AssetPanel(props: Props) {
           <button className="icon-btn" data-tip="放大檢視：一次看到所有資源" onClick={openAssetViewer}>
             <Icon icon="screen-full" />
           </button>
-          <button className="icon-btn" data-tip="重新讀取資源資料夾" onClick={done}>
+          <button className="icon-btn" data-tip="重新讀取檔案（圖片、資源、劇本和設定卡）Ctrl+R" onClick={done}>
             <Icon icon="refresh" />
           </button>
           <button className="icon-btn" data-tip={assets.exists ? `在檔案總管中開啟「${ASSET_DIR}」` : `建立「${ASSET_DIR}」資料夾`} onClick={() => (assets.exists ? reveal(ASSET_DIR) : void createDir())}>

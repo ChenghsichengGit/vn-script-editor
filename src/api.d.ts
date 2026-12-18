@@ -19,6 +19,7 @@ type MenuEvent =
   | { type: 'close-tab' }
   | { type: 'save' }
   | { type: 'save-all' }
+  | { type: 'reload-files' }
   | { type: 'copy-for-ai' }
   | { type: 'pack-project' }
   | { type: 'import-project' }

@@ -36,7 +36,7 @@ import { FIXED_COMMAND_FIELDS, checkScript, displayNameFixes, migrateFormatField
 import { revealInEditor } from './editorViews';
 import { COMMANDS_ID, SectionDef, SectionRemoval, cardSectionIds, getCardSections, sectionMeta, sectionOrder, setCardSections } from './sections';
 import SectionsDialog from './components/SectionsDialog';
-import { bumpImages, removeUnusedImages, retryFailedImages, setImageRoot } from './images';
+import { bumpImages, reloadAllImages, removeUnusedImages, retryFailedImages, setImageRoot } from './images';
 import { applyFixes, codeRenames, RenameFix, renameCategoryInCard, renameNamesInText, renamePathsInText, scriptRenameFixes } from './assetRename';
 import { ASSET_DIR, RenamePlan, flushAssetMeta, isAssetMetaPath, loadAssetMeta, resetAssets, scanAssets, setAssetActions, setScannedAssets, touchesAssets, useAssets } from './assets';
 import { scriptPath } from './memories';
@@ -412,10 +412,6 @@ export default function App() {
     }
   };
   const syncRef = useLatest(syncFromDisk);
-  // 重新讀「資源/」資料夾（讀完時專案已經換了就丟掉結果）
-  const rescanAssets = () => {
-    if (assetRoot.current) void loadAssets(assetRoot.current);
-  };
   useEffect(() => {
     let timer: number | undefined;
     let assetTimer: number | undefined;
@@ -486,7 +482,8 @@ export default function App() {
       chord.current = 0;
       return !(e.target as HTMLElement | null)?.closest?.('.monaco-editor') && (void flushRef.current(), true);
     }
-    if (import.meta.env.PROD && (key === 'f5' || (e.ctrlKey && key === 'r'))) return true; // 正式版不能重新載入
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && key === 'r') return menu('reload-files')(), true; // 重新讀取檔案（不是重新載入整個畫面）
+    if (import.meta.env.PROD && key === 'f5') return true; // 正式版不能重新載入
     if (['control', 'shift', 'alt'].includes(key)) return false;
     chord.current = 0;
     if (!e.ctrlKey || e.altKey || e.metaKey) return false;
@@ -615,6 +612,17 @@ export default function App() {
       void notify(`匯出失敗：${errorText(e)}`);
     }
   };
+  // 重新讀取檔案（Ctrl+R）：雲端硬碟換掉同名檔案時可能沒有變動通知，畫面還是舊的
+  //   所有圖片重新讀、重新讀資源和資源.json、劇本和設定卡跟磁碟同步（跟收到變動通知時一樣，沒存的修改不會被蓋掉）
+  const reloadFiles = () => {
+    const root = assetRoot.current;
+    if (!root) return;
+    reloadAllImages();
+    void loadAssets(root);
+    void loadAssetMeta(root).catch(reportError);
+    void syncRef.current();
+    setStatusNote('已重新讀取檔案');
+  };
   const onMenu = async (ev: MenuEvent) => {
     const leave = () => flushBeforeLeave('有內容儲存失敗，確定要離開目前的專案嗎？');
     const open = async (root: string | null) => root && (await window.api.claimProject(root)) && (await openOpened(await ProjectStore.open(root)));
@@ -624,6 +632,7 @@ export default function App() {
         case 'close-tab': return dockRef.current?.closeActive();
         case 'save': return void saveActiveRef.current();
         case 'save-all': return void flushRef.current();
+        case 'reload-files': return reloadFiles();
         case 'show-shortcuts': return setHelp('shortcuts');
         case 'show-syntax': return setHelp('syntax');
         case 'show-about': return setHelp('about');
@@ -1022,7 +1031,7 @@ export default function App() {
     },
     assets,
     projectRoot: project?.store.root ?? '',
-    onRescanAssets: rescanAssets,
+    onRescanAssets: menu('reload-files'),
     layoutMenu,
   };
   return (

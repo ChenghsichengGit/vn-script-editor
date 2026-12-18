@@ -73,6 +73,7 @@ export function quickCommands(a: QuickActions, hasProject: boolean, sections: Ca
       ? [
           { id: 'save', label: '儲存（目前的分頁）', keybinding: 'Ctrl+S', icon: 'save', run: a.saveActive },
           { id: 'save-all', label: '全部儲存', keybinding: 'Ctrl+K S', icon: 'save', run: a.saveAll },
+          { id: 'reload-files', label: '重新讀取檔案（圖片、資源、劇本和設定卡）', keybinding: 'Ctrl+R', icon: 'refresh', run: a.menu('reload-files') },
           { id: 'close-tab', label: '關閉分頁', keybinding: 'Ctrl+W', icon: 'close', run: a.menu('close-tab') },
           { id: 'split-right', label: '向右分割', keybinding: 'Ctrl+\\', icon: 'split-horizontal', run: () => a.split('right') },
           { id: 'split-down', label: '向下分割', keybinding: 'Ctrl+K Ctrl+\\', icon: 'split-vertical', run: () => a.split('below') },

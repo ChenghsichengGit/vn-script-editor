@@ -30,6 +30,7 @@ const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
       ['Ctrl+\\', '向右分割'],
       ['Ctrl+K Ctrl+\\', '向下分割'],
       ['滑鼠中鍵', '在分頁上按：關閉分頁'],
+      ['Ctrl+R', '重新讀取檔案：在外面換掉的圖片、資源、劇本和設定卡沒更新時用'],
     ],
   },
   {

@@ -35,8 +35,17 @@ export function imageSrc(path: string): string {
   if (/^(https?:|data:|blob:)/i.test(p)) return p;
   if (!root) return '';
   const abs = /^([a-zA-Z]:)?[\\/]/.test(p) ? p : `${root.replace(/[\\/]+$/, '')}/${p}`;
-  const v = versions.get(keyOf(abs));
+  const v = (versions.get(keyOf(abs)) ?? 0) + allVersion;
   return BASE + encodeURIComponent(abs) + (v ? `?v=${v}` : '');
+}
+
+// 重新讀取（Ctrl+R）：所有圖片都重新讀一次（雲端硬碟換掉同名檔案時可能沒有變動通知）
+let allVersion = 0;
+export function reloadAllImages() {
+  allVersion++;
+  failed.clear();
+  tick++;
+  tickListeners.forEach((f) => f());
 }
 
 // 檔案監看通知的路徑：圖片檔的版本加一

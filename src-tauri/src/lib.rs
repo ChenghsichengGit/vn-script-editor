@@ -756,6 +756,7 @@ fn build_menu(app: &AppHandle, recent: &[RecentProject]) -> tauri::Result<Menu<W
         .separator()
         .item(&MenuItemBuilder::with_id("save", "儲存\tCtrl+S").build(app)?)
         .item(&MenuItemBuilder::with_id("save-all", "全部儲存\tCtrl+K S").build(app)?)
+        .item(&MenuItemBuilder::with_id("reload-files", "重新讀取檔案\tCtrl+R").build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("close-tab", "關閉分頁\tCtrl+W").build(app)?)
         .item(&MenuItemBuilder::with_id("close-project", "關閉專案").build(app)?)
