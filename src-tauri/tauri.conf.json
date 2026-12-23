@@ -16,6 +16,7 @@
         "title": "VN Script Editor",
         "width": 1400,
         "height": 900,
+        "visible": false,
         "backgroundColor": "#1e1e1e",
         "dragDropEnabled": false
       }

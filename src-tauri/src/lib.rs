@@ -14,6 +14,8 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::DialogExt;
 
+mod window_state;
+
 struct AppState {
     roots: Mutex<HashSet<PathBuf>>,
     recent_lock: Mutex<()>,
@@ -588,12 +590,14 @@ fn project_allow_root(app: AppHandle, state: State<AppState>, path: String) -> b
 fn open_new_window(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<AppState>();
     let label = format!("w{}", state.next_window.fetch_add(1, Ordering::SeqCst) + 1);
-    WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(window_title(app))
         .inner_size(1400.0, 900.0)
+        .visible(false) // 還原上次的大小後才顯示
         .background_color(Color(0x1e, 0x1e, 0x1e, 0xff))
         .disable_drag_drop_handler() // 跟 tauri.conf.json 的 dragDropEnabled: false 一樣，不然畫面裡不能拖曳
         .build()?;
+    window_state::restore(&window);
     Ok(())
 }
 
@@ -813,7 +817,6 @@ pub fn run() {
             });
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState {
@@ -859,14 +862,17 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle();
+            window_state::init(handle);
             set_menu(handle, &read_recent(handle))?;
             if let Some(w) = handle.get_webview_window("main") {
                 let _ = w.set_title(&window_title(handle));
+                window_state::restore(&w);
             }
             Ok(())
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| {
+            window_state::on_event(window, event);
             let state = window.state::<AppState>();
             let label = window.label().to_string();
             match event {
